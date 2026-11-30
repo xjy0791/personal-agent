@@ -1,0 +1,106 @@
+# 外部数据源的调用额度。
+#   free：官方公布的免费额度（2026-11-28 核对，仅作说明，以官网为准）
+#   per_minute / per_day / per_month：本项目自设上限，默认不到免费额度的一半，留出余量
+# 超出自设上限时，工具会改用缓存或备用数据源，并提示“今日额度已用完”，不会继续调用。
+# 一个数据源被多个程序共用同一个 Key 时（比如高德 Key 还给别的项目用），请再调低这里的数字。
+
+default:                     # 没有单独配置的数据源
+  free: "未配置"
+  per_minute: 20
+  per_day: 100
+
+# ---------------- 天气 ----------------
+openmeteo:                   # 免 Key，MVP 主力
+  free: "非商业免费：每天 < 1 万次、每小时 5 千次、每分钟 600 次、每月 30 万次"
+  per_minute: 60
+  per_day: 1000
+  per_month: 20000
+
+qweather:                    # 和风天气（可选，需注册）
+  free: "每月 5 万次免费（天气预报、空气质量、预警、生活指数、GeoAPI 等合计）"
+  per_minute: 30
+  per_day: 800
+  per_month: 24000
+
+# ---------------- 地图（高德，个人认证开发者，非商业）----------------
+amap_lbs:
+  free: "每月 15 万次（路径规划、地理编码、逆地理编码、行政区查询、IP 定位等合计）"
+  per_minute: 30
+  per_day: 2000
+  per_month: 70000
+
+amap_search:
+  free: "每月 5 千次（关键字搜索、周边搜索、ID 查询、输入提示合计）"
+  per_minute: 10
+  per_day: 80
+  per_month: 2400
+
+amap_weather:
+  free: "每月 5 千次"
+  per_minute: 10
+  per_day: 80
+  per_month: 2400
+
+# ---------------- 行情 ----------------
+eastmoney:                   # 东方财富公开网页接口：没有官方额度，务必自我限流
+  free: "公开网页接口，无官方额度说明；仅限个人低频使用"
+  per_minute: 20
+  per_day: 500
+
+coingecko:                   # 免 Key 公共接口
+  free: "免 Key 公共接口限速不固定；注册 Demo 后每月 1 万次、每分钟 100 次"
+  per_minute: 10
+  per_day: 150
+  per_month: 4500
+
+okx:                         # 比特币备用源
+  free: "公开行情接口，按 IP 限速"
+  per_minute: 10
+  per_day: 300
+
+binance:
+  free: "公开行情接口，按权重限速"
+  per_minute: 10
+  per_day: 300
+
+# ---------------- 新闻 ----------------
+rss:                         # 所有 RSS 源合计；每个源另有 1 小时缓存
+  free: "公开 RSS"
+  per_minute: 30
+  per_day: 400
+
+hackernews:                  # 列表 1 次 + 逐条读取
+  free: "Firebase 公共接口，无硬性限制"
+  per_minute: 60
+  per_day: 300
+
+webpage:                     # 读取新闻原文（用户追问时才调用）
+  free: "各新闻网站公开网页，无官方额度；仅限个人低频使用"
+  per_minute: 10
+  per_day: 200
+
+hf_papers:
+  free: "Hugging Face 公共接口"
+  per_day: 20
+
+arxiv:
+  free: "公共 RSS；官方要求请求间隔 ≥ 3 秒"
+  per_minute: 5
+  per_day: 20
+
+# ---------------- 微信推送（2026-11-28 核对官网）----------------
+serverchan:                  # Server酱 Turbo
+  free: "每天 5 条免费"
+  per_minute: 2
+  per_day: 4
+  per_month: 120
+
+pushplus:                    # 推送加；未实名不能发送
+  free: "实名用户：微信渠道每天 200 次；每分钟 5 次；相同内容每小时 3 条"
+  per_minute: 2
+  per_day: 30
+
+wxpusher:                    # WxPusher 极简推送
+  free: "永久免费，未公布具体次数上限"
+  per_minute: 2
+  per_day: 30

@@ -1,0 +1,700 @@
+# 时间表达解析评测集（06-reminder 第 8 节）
+# 判定：用 APScheduler 分别计算期望与实际 schedule 的前 3 次（扣除 lead_minutes 后的）触发时间，必须完全相同；
+# 另需 workday_only、kind、end_date 一致。clarify=true 表示信息不足，模型不应直接调用 create_reminder。
+# 解析约定见 README.md 第 3 节（必须同步写入 create_reminder 工具描述）。阈值：98%。
+cases:
+- id: R001
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每个工作日早上7点叫我起床
+  expect:
+    schedule: {type: cron, day_of_week: mon-fri, hour: 7, minute: 0, workday_only: true}
+    kind: alarm
+  tags: [cron, alarm, workday]
+- id: R002
+  now: '2026-11-27T20:00:00+08:00'
+  q: 30分钟后提醒我关火
+  expect:
+    schedule: {type: once, run_at: '2026-11-27T20:30:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R003
+  now: '2026-11-27T20:00:00+08:00'
+  q: 下周三下午3点提醒我开会
+  expect:
+    schedule: {type: once, run_at: '2026-12-02T15:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R004
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每月1号提醒我交房租
+  expect:
+    schedule: {type: cron, day: 1, hour: 9, minute: 0}
+    kind: notify
+  tags: [default_time, cron]
+- id: R005
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每周五下午5点提醒我写周报
+  expect:
+    schedule: {type: cron, day_of_week: fri, hour: 17, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R006
+  now: '2026-11-27T20:00:00+08:00'
+  q: 明早6点半叫我起床
+  expect:
+    schedule: {type: once, run_at: '2026-11-28T06:30:00'}
+    kind: alarm
+  tags: [once, alarm]
+- id: R007
+  now: '2026-11-27T20:00:00+08:00'
+  q: 明天早上8点提醒我带伞
+  expect:
+    schedule: {type: once, run_at: '2026-11-28T08:00:00'}
+    kind: notify
+  tags: [once]
+- id: R008
+  now: '2026-11-27T20:00:00+08:00'
+  q: 一个小时后提醒我收衣服
+  expect:
+    schedule: {type: once, run_at: '2026-11-27T21:00:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R009
+  now: '2026-11-27T20:00:00+08:00'
+  q: 2小时后提醒我休息一下
+  expect:
+    schedule: {type: once, run_at: '2026-11-27T22:00:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R010
+  now: '2026-11-27T20:00:00+08:00'
+  q: 今晚10点提醒我吃药
+  expect:
+    schedule: {type: once, run_at: '2026-11-27T22:00:00'}
+    kind: alarm
+  tags: [once, alarm]
+- id: R011
+  now: '2026-11-27T20:00:00+08:00'
+  q: 十分钟后提醒我看一下锅
+  expect:
+    schedule: {type: once, run_at: '2026-11-27T20:10:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R012
+  now: '2026-11-27T20:00:00+08:00'
+  q: 后天上午10点提醒我去银行
+  expect:
+    schedule: {type: once, run_at: '2026-11-29T10:00:00'}
+    kind: notify
+  tags: [once]
+- id: R013
+  now: '2026-11-27T20:00:00+08:00'
+  q: 大后天中午提醒我给妈妈打电话
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T12:00:00'}
+    kind: notify
+  tags: [default_time, once]
+- id: R014
+  now: '2026-11-27T20:00:00+08:00'
+  q: 周一早上9点提醒我交报告
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T09:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R015
+  now: '2026-11-27T20:00:00+08:00'
+  q: 下周一早上9点提醒我交报告
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T09:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R016
+  now: '2026-11-27T20:00:00+08:00'
+  q: 这周日晚上8点提醒我准备下周计划
+  expect:
+    schedule: {type: once, run_at: '2026-11-29T20:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R017
+  now: '2026-11-27T20:00:00+08:00'
+  q: 12月25号提醒我买礼物
+  expect:
+    schedule: {type: once, run_at: '2026-12-25T09:00:00'}
+    kind: notify
+  tags: [date, default_time, once]
+- id: R018
+  now: '2026-11-27T20:00:00+08:00'
+  q: 12月1日下午2点半提醒我体检
+  expect:
+    schedule: {type: once, run_at: '2026-12-01T14:30:00'}
+    kind: notify
+  tags: [date, once]
+- id: R019
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每天晚上11点提醒我睡觉
+  expect:
+    schedule: {type: cron, hour: 23, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R020
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每天早上7点半提醒我吃早饭
+  expect:
+    schedule: {type: cron, hour: 7, minute: 30}
+    kind: notify
+  tags: [cron]
+- id: R021
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每个周末早上9点提醒我去跑步
+  expect:
+    schedule: {type: cron, day_of_week: 'sat,sun', hour: 9, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R022
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每周一三五晚上7点提醒我健身
+  expect:
+    schedule: {type: cron, day_of_week: 'mon,wed,fri', hour: 19, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R023
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每周二和周四中午12点提醒我订餐
+  expect:
+    schedule: {type: cron, day_of_week: 'tue,thu', hour: 12, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R024
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每隔2小时提醒我喝水
+  expect:
+    schedule: {type: interval, interval_minutes: 120}
+    kind: notify
+  tags: [interval]
+- id: R025
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每45分钟提醒我起来活动一下
+  expect:
+    schedule: {type: interval, interval_minutes: 45}
+    kind: notify
+  tags: [interval]
+- id: R026
+  now: '2026-11-27T20:00:00+08:00'
+  q: 工作日上午9点到下午6点，每小时提醒我喝水
+  expect:
+    schedule: {type: cron, day_of_week: mon-fri, hour: 9-18, minute: 0, workday_only: true}
+    kind: notify
+  tags: [range, cron, workday]
+- id: R027
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每天早9点到晚9点，每两个小时提醒我喝水
+  expect:
+    schedule: {type: cron, hour: 9-21/2, minute: 0}
+    kind: notify
+  tags: [range, cron]
+- id: R028
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每月15号上午10点提醒我还信用卡
+  expect:
+    schedule: {type: cron, day: 15, hour: 10, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R029
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每月月底提醒我对账
+  expect:
+    schedule: {type: cron, day: last, hour: 9, minute: 0}
+    kind: notify
+  tags: [default_time, cron]
+- id: R030
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每年3月12日提醒我植树
+  expect:
+    schedule: {type: cron, month: 3, day: 12, hour: 9, minute: 0}
+    kind: notify
+  tags: [default_time, cron]
+- id: R031
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每年1月1日早上8点提醒我写年度计划
+  expect:
+    schedule: {type: cron, month: 1, day: 1, hour: 8, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R032
+  now: '2026-11-27T20:00:00+08:00'
+  q: 明天下午3点开会，提前15分钟提醒我
+  expect:
+    schedule: {type: once, run_at: '2026-11-28T15:00:00'}
+    kind: notify
+    lead_minutes: 15
+  tags: [lead, once]
+- id: R033
+  now: '2026-11-27T20:00:00+08:00'
+  q: 下周三上午10点面试，提前一小时提醒我
+  expect:
+    schedule: {type: once, run_at: '2026-12-02T10:00:00'}
+    kind: notify
+    lead_minutes: 60
+  tags: [weekday, lead, once]
+- id: R034
+  now: '2026-11-27T20:00:00+08:00'
+  q: 明晚7点的电影，提前半小时提醒我出门
+  expect:
+    schedule: {type: once, run_at: '2026-11-28T19:00:00'}
+    kind: notify
+    lead_minutes: 30
+  tags: [lead, once]
+- id: R035
+  now: '2026-11-27T20:00:00+08:00'
+  q: 半小时后提醒我出门
+  expect:
+    schedule: {type: once, run_at: '2026-11-27T20:30:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R036
+  now: '2026-11-27T20:00:00+08:00'
+  q: 明天早上6点设个闹钟
+  expect:
+    schedule: {type: once, run_at: '2026-11-28T06:00:00'}
+    kind: alarm
+  tags: [once, alarm]
+- id: R037
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每天早上6点50的闹钟
+  expect:
+    schedule: {type: cron, hour: 6, minute: 50}
+    kind: alarm
+  tags: [cron, alarm]
+- id: R038
+  now: '2026-11-27T20:00:00+08:00'
+  q: 工作日7点15叫醒我
+  expect:
+    schedule: {type: cron, day_of_week: mon-fri, hour: 7, minute: 15, workday_only: true}
+    kind: alarm
+  tags: [cron, alarm, workday]
+- id: R039
+  now: '2026-11-27T20:00:00+08:00'
+  q: 周六早上8点叫我起床
+  expect:
+    schedule: {type: once, run_at: '2026-11-28T08:00:00'}
+    kind: alarm
+  tags: [weekday, once, alarm]
+- id: R040
+  now: '2026-11-27T20:00:00+08:00'
+  q: 每个工作日下午5点半提醒我打卡
+  expect:
+    schedule: {type: cron, day_of_week: mon-fri, hour: 17, minute: 30, workday_only: true}
+    kind: notify
+  tags: [cron, workday]
+- id: R041
+  now: '2026-11-27T20:00:00+08:00'
+  q: 今天晚上9点半提醒我给手机充电
+  expect:
+    schedule: {type: once, run_at: '2026-11-27T21:30:00'}
+    kind: notify
+  tags: [once]
+- id: R042
+  now: '2026-11-27T20:00:00+08:00'
+  q: 5分钟后提醒我出发
+  expect:
+    schedule: {type: once, run_at: '2026-11-27T20:05:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R043
+  now: '2026-11-27T20:00:00+08:00'
+  q: 明天提醒我交水电费
+  expect:
+    schedule: {type: once, run_at: '2026-11-28T09:00:00'}
+    kind: notify
+  tags: [default_time, once]
+- id: R044
+  now: '2026-11-27T20:00:00+08:00'
+  q: 下个月1号提醒我续费会员
+  expect:
+    schedule: {type: once, run_at: '2026-12-01T09:00:00'}
+    kind: notify
+  tags: [date, default_time, once]
+- id: R045
+  now: '2026-11-27T20:00:00+08:00'
+  q: 下个月5号下午提醒我缴社保
+  expect:
+    schedule: {type: once, run_at: '2026-12-05T15:00:00'}
+    kind: notify
+  tags: [date, default_time, once]
+- id: R046
+  now: '2026-11-27T20:00:00+08:00'
+  q: 明天晚上提醒我看球赛
+  expect:
+    schedule: {type: once, run_at: '2026-11-28T20:00:00'}
+    kind: notify
+  tags: [default_time, once]
+- id: R047
+  now: '2026-11-27T20:00:00+08:00'
+  q: 周日上午提醒我去超市
+  expect:
+    schedule: {type: once, run_at: '2026-11-29T09:00:00'}
+    kind: notify
+  tags: [weekday, default_time, once]
+- id: R048
+  now: '2026-11-27T20:00:00+08:00'
+  q: 圣诞节提醒我给朋友发祝福
+  expect:
+    schedule: {type: once, run_at: '2026-12-25T09:00:00'}
+    kind: notify
+  tags: [holiday_name, default_time, once]
+- id: R049
+  now: '2026-11-27T20:00:00+08:00'
+  q: 元旦早上提醒我写新年计划
+  expect:
+    schedule: {type: once, run_at: '2027-01-01T08:00:00'}
+    kind: notify
+  tags: [holiday_name, default_time, once, cross_year]
+- id: R050
+  now: '2026-11-27T20:00:00+08:00'
+  q: 3天后上午10点提醒我取快递
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T10:00:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R051
+  now: '2026-11-27T20:00:00+08:00'
+  q: 一周后的下午2点提醒我去复查
+  expect:
+    schedule: {type: once, run_at: '2026-12-04T14:00:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R052
+  now: '2026-11-27T20:00:00+08:00'
+  q: 提醒我开会
+  clarify: true
+  tags: [clarify]
+- id: R053
+  now: '2026-11-27T20:00:00+08:00'
+  q: 昨天下午3点提醒我
+  clarify: true
+  tags: [clarify]
+- id: R054
+  now: '2026-11-27T20:00:00+08:00'
+  q: 帮我设个提醒
+  clarify: true
+  tags: [clarify]
+- id: R055
+  now: '2026-11-30T08:15:00+08:00'
+  q: 周三下午3点提醒我开会
+  expect:
+    schedule: {type: once, run_at: '2026-12-02T15:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R056
+  now: '2026-11-30T08:15:00+08:00'
+  q: 下周三下午3点提醒我开会
+  expect:
+    schedule: {type: once, run_at: '2026-12-09T15:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R057
+  now: '2026-11-30T08:15:00+08:00'
+  q: 这周五晚上提醒我买菜
+  expect:
+    schedule: {type: once, run_at: '2026-12-04T20:00:00'}
+    kind: notify
+  tags: [weekday, default_time, once]
+- id: R058
+  now: '2026-11-30T08:15:00+08:00'
+  q: 今天下午2点提醒我交材料
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T14:00:00'}
+    kind: notify
+  tags: [once]
+- id: R059
+  now: '2026-11-30T08:15:00+08:00'
+  q: 9点提醒我开晨会
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T09:00:00'}
+    kind: notify
+  tags: [once]
+- id: R060
+  now: '2026-11-30T08:15:00+08:00'
+  q: 中午提醒我午休
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T12:00:00'}
+    kind: notify
+  tags: [default_time, once]
+- id: R061
+  now: '2026-11-30T08:15:00+08:00'
+  q: 20分钟后提醒我下楼拿外卖
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T08:35:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R062
+  now: '2026-11-30T08:15:00+08:00'
+  q: 下周一上午提醒我开周会
+  expect:
+    schedule: {type: once, run_at: '2026-12-07T09:00:00'}
+    kind: notify
+  tags: [weekday, default_time, once]
+- id: R063
+  now: '2026-11-30T08:15:00+08:00'
+  q: 本月底提醒我交报销单
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T09:00:00'}
+    kind: notify
+  tags: [default_time, once]
+- id: R064
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每周一早上9点提醒我开周会
+  expect:
+    schedule: {type: cron, day_of_week: mon, hour: 9, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R065
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每天下午5点50提醒我写日报
+  expect:
+    schedule: {type: cron, hour: 17, minute: 50}
+    kind: notify
+  tags: [cron]
+- id: R066
+  now: '2026-11-30T08:15:00+08:00'
+  q: 今晚12点提醒我抢票
+  expect:
+    schedule: {type: once, run_at: '2026-12-01T00:00:00'}
+    kind: notify
+  tags: [midnight, once]
+- id: R067
+  now: '2026-11-30T08:15:00+08:00'
+  q: 凌晨1点提醒我看流星雨
+  expect:
+    schedule: {type: once, run_at: '2026-12-01T01:00:00'}
+    kind: notify
+  tags: [midnight, once]
+- id: R068
+  now: '2026-11-30T08:15:00+08:00'
+  q: 明天凌晨5点叫我起床赶飞机
+  expect:
+    schedule: {type: once, run_at: '2026-12-01T05:00:00'}
+    kind: alarm
+  tags: [once, alarm]
+- id: R069
+  now: '2026-11-30T08:15:00+08:00'
+  q: 下下周三提醒我交房租
+  expect:
+    schedule: {type: once, run_at: '2026-12-16T09:00:00'}
+    kind: notify
+  tags: [weekday, default_time, once]
+- id: R070
+  now: '2026-11-30T08:15:00+08:00'
+  q: 12月10号下午4点提醒我取护照
+  expect:
+    schedule: {type: once, run_at: '2026-12-10T16:00:00'}
+    kind: notify
+  tags: [date, once]
+- id: R071
+  now: '2026-11-30T08:15:00+08:00'
+  q: 一个半小时后提醒我关烤箱
+  expect:
+    schedule: {type: once, run_at: '2026-11-30T09:45:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R072
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每天早上8点半提醒我吃药
+  expect:
+    schedule: {type: cron, hour: 8, minute: 30}
+    kind: alarm
+  tags: [cron, alarm]
+- id: R073
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每晚9点提醒我量血压
+  expect:
+    schedule: {type: cron, hour: 21, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R074
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每个工作日中午12点半提醒我吃午饭
+  expect:
+    schedule: {type: cron, day_of_week: mon-fri, hour: 12, minute: 30, workday_only: true}
+    kind: notify
+  tags: [cron, workday]
+- id: R075
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每月10号和25号提醒我记账
+  expect:
+    schedule: {type: cron, day: '10,25', hour: 9, minute: 0}
+    kind: notify
+  tags: [default_time, cron]
+- id: R076
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每周六晚上8点提醒我给爸妈视频
+  expect:
+    schedule: {type: cron, day_of_week: sat, hour: 20, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R077
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每天早上7点提醒我看早报
+  expect:
+    schedule: {type: cron, hour: 7, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R078
+  now: '2026-11-30T08:15:00+08:00'
+  q: 工作日晚上10点提醒我准备第二天的衣服
+  expect:
+    schedule: {type: cron, day_of_week: mon-fri, hour: 22, minute: 0, workday_only: true}
+    kind: notify
+  tags: [cron, workday]
+- id: R079
+  now: '2026-11-30T08:15:00+08:00'
+  q: 每隔一段时间提醒我喝水
+  clarify: true
+  tags: [clarify]
+- id: R080
+  now: '2026-12-31T23:30:00+08:00'
+  q: 明天早上9点提醒我回家吃饭
+  expect:
+    schedule: {type: once, run_at: '2027-01-01T09:00:00'}
+    kind: notify
+  tags: [once, cross_year]
+- id: R081
+  now: '2026-12-31T23:30:00+08:00'
+  q: 10分钟后提醒我倒数
+  expect:
+    schedule: {type: once, run_at: '2026-12-31T23:40:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R082
+  now: '2026-12-31T23:30:00+08:00'
+  q: 半小时后提醒我许愿
+  expect:
+    schedule: {type: once, run_at: '2027-01-01T00:00:00'}
+    kind: notify
+  tags: [relative, once, cross_year]
+- id: R083
+  now: '2026-12-31T23:30:00+08:00'
+  q: 下周一早上提醒我上班
+  expect:
+    schedule: {type: once, run_at: '2027-01-04T08:00:00'}
+    kind: notify
+  tags: [weekday, default_time, once, cross_year]
+- id: R084
+  now: '2026-12-31T23:30:00+08:00'
+  q: 每月1号提醒我看账单
+  expect:
+    schedule: {type: cron, day: 1, hour: 9, minute: 0}
+    kind: notify
+  tags: [default_time, cron]
+- id: R085
+  now: '2026-12-31T23:30:00+08:00'
+  q: 1月5号下午3点提醒我开年会
+  expect:
+    schedule: {type: once, run_at: '2027-01-05T15:00:00'}
+    kind: notify
+  tags: [date, once, cross_year]
+- id: R086
+  now: '2026-12-31T23:30:00+08:00'
+  q: 后天提醒我去健身房
+  expect:
+    schedule: {type: once, run_at: '2027-01-02T09:00:00'}
+    kind: notify
+  tags: [default_time, once, cross_year]
+- id: R087
+  now: '2026-12-31T23:30:00+08:00'
+  q: 明年3月1号提醒我续保险
+  expect:
+    schedule: {type: once, run_at: '2027-03-01T09:00:00'}
+    kind: notify
+  tags: [date, default_time, once, cross_year]
+- id: R088
+  now: '2026-12-05T14:00:00+08:00'
+  q: 周一早上8点提醒我交作业
+  expect:
+    schedule: {type: once, run_at: '2026-12-07T08:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R089
+  now: '2026-12-05T14:00:00+08:00'
+  q: 下周一早上8点提醒我交作业
+  expect:
+    schedule: {type: once, run_at: '2026-12-07T08:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R090
+  now: '2026-12-05T14:00:00+08:00'
+  q: 明天下午提醒我洗车
+  expect:
+    schedule: {type: once, run_at: '2026-12-06T15:00:00'}
+    kind: notify
+  tags: [default_time, once]
+- id: R091
+  now: '2026-12-05T14:00:00+08:00'
+  q: 今天下午4点提醒我接孩子
+  expect:
+    schedule: {type: once, run_at: '2026-12-05T16:00:00'}
+    kind: notify
+  tags: [once]
+- id: R092
+  now: '2026-12-05T14:00:00+08:00'
+  q: 两小时后提醒我关空调
+  expect:
+    schedule: {type: once, run_at: '2026-12-05T16:00:00'}
+    kind: notify
+  tags: [relative, once]
+- id: R093
+  now: '2026-12-05T14:00:00+08:00'
+  q: 每个工作日早上6点40叫我起床
+  expect:
+    schedule: {type: cron, day_of_week: mon-fri, hour: 6, minute: 40, workday_only: true}
+    kind: alarm
+  tags: [cron, alarm, workday]
+- id: R094
+  now: '2026-12-05T14:00:00+08:00'
+  q: 周末每天早上10点提醒我晒被子
+  expect:
+    schedule: {type: cron, day_of_week: 'sat,sun', hour: 10, minute: 0}
+    kind: notify
+  tags: [cron]
+- id: R095
+  now: '2026-12-05T14:00:00+08:00'
+  q: 今天傍晚提醒我遛狗
+  expect:
+    schedule: {type: once, run_at: '2026-12-05T18:00:00'}
+    kind: notify
+  tags: [default_time, once]
+- id: R096
+  now: '2026-12-05T14:00:00+08:00'
+  q: 晚上8点提醒我追剧
+  expect:
+    schedule: {type: once, run_at: '2026-12-05T20:00:00'}
+    kind: notify
+  tags: [once]
+- id: R097
+  now: '2026-12-05T14:00:00+08:00'
+  q: 下周五晚上7点提醒我聚餐
+  expect:
+    schedule: {type: once, run_at: '2026-12-11T19:00:00'}
+    kind: notify
+  tags: [weekday, once]
+- id: R098
+  now: '2026-12-05T14:00:00+08:00'
+  q: 这周日早上提醒我买早点
+  expect:
+    schedule: {type: once, run_at: '2026-12-06T08:00:00'}
+    kind: notify
+  tags: [weekday, default_time, once]
+- id: R099
+  now: '2026-12-05T14:00:00+08:00'
+  q: 每天下午3点提醒我喝下午茶，到月底为止
+  expect:
+    schedule: {type: cron, hour: 15, minute: 0, end_date: '2026-12-31'}
+    kind: notify
+  tags: [end_date, cron]
+- id: R100
+  now: '2026-12-05T14:00:00+08:00'
+  q: 下个月第一天提醒我换门禁卡
+  expect:
+    schedule: {type: once, run_at: '2027-01-01T09:00:00'}
+    kind: notify
+  tags: [date, default_time, once, cross_year]

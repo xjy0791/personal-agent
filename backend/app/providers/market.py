@@ -1,0 +1,204 @@
+"""行情数据源：东方财富公开接口（A股指数、黄金、原油），CoinGecko / OKX / Binance（加密货币）。
+
+全部免 Key，地址和额度名从 config/sources.yaml 读取；每次请求都经过额度守卫。
+返回的数值保持接口原值，不做任何推测或补全。
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from app.config import settings
+from app.http import get_json
+from app.sources import section
+from app.utils import TZ_CN
+
+BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 PersonalAgent/0.1"
+EM_HEADERS = {"User-Agent": BROWSER_UA, "Referer": "https://quote.eastmoney.com/"}
+
+
+def num(v: Any) -> float | None:
+    if v in (None, "", "-", "--"):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def ts_to_cn(ts: Any) -> datetime | None:
+    """Unix 秒或毫秒 → 北京时间。"""
+    value = num(ts)
+    if value is None or value <= 0:
+        return None
+    if value > 1e11:  # 毫秒
+        value /= 1000
+    return datetime.fromtimestamp(value, TZ_CN)
+
+
+# ---------------------------------------------------------------- 东方财富
+def em_conf() -> dict[str, Any]:
+    return section("finance", "eastmoney", default={}) or {}
+
+
+async def em_quotes(secids: list[str]) -> dict[str, dict[str, Any]]:
+    """一次请求取多个品种。返回 {secid: {name, price, pct, change, prev_close, ts}}。"""
+    c = em_conf()
+    data = await get_json(
+        c["quotes"],
+        params={"fltt": 2, "invt": 2, "fields": "f12,f13,f14,f2,f3,f4,f18,f124", "secids": ",".join(secids)},
+        headers=EM_HEADERS,
+        quota=c["quota"],
+        retries=1,
+    )
+    diff = ((data or {}).get("data") or {}).get("diff") or []
+    if isinstance(diff, dict):
+        diff = list(diff.values())
+    out: dict[str, dict[str, Any]] = {}
+    for d in diff:
+        secid = f"{d.get('f13')}.{d.get('f12')}"
+        out[secid] = {
+            "name": d.get("f14"),
+            "price": num(d.get("f2")),
+            "pct": num(d.get("f3")),
+            "change": num(d.get("f4")),
+            "prev_close": num(d.get("f18")),
+            "ts": d.get("f124"),
+        }
+    if not out:
+        raise ValueError("东方财富没有返回任何品种数据")
+    return out
+
+
+async def em_kline(secid: str, days: int) -> list[dict[str, Any]]:
+    """日 K 线（前复权）。返回按日期升序的 [{date, open, close, high, low}]。"""
+    c = em_conf()
+    data = await get_json(
+        c["kline"],
+        params={
+            "secid": secid,
+            "fields1": "f1,f2,f3",
+            "fields2": "f51,f52,f53,f54,f55",
+            "klt": 101,
+            "fqt": 1,
+            "end": "20500101",
+            "lmt": days,
+        },
+        headers=EM_HEADERS,
+        quota=c["quota"],
+        retries=1,
+    )
+    points = []
+    for line in ((data or {}).get("data") or {}).get("klines") or []:
+        p = str(line).split(",")
+        if len(p) >= 5 and num(p[2]) is not None:
+            points.append({"date": p[0], "open": num(p[1]), "close": num(p[2]), "high": num(p[3]), "low": num(p[4])})
+    if not points:
+        raise ValueError(f"东方财富没有返回 {secid} 的 K 线")
+    return points
+
+
+# ---------------------------------------------------------------- 加密货币
+def crypto_conf(name: str) -> dict[str, Any]:
+    return section("finance", "crypto", name, default={}) or {}
+
+
+def _cg_headers() -> dict[str, str]:
+    return {"x-cg-demo-api-key": settings.COINGECKO_DEMO_KEY} if settings.COINGECKO_DEMO_KEY else {}
+
+
+async def coingecko_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    c = crypto_conf("coingecko")
+    ids = [s["crypto"] for s in symbols]
+    data = await get_json(
+        c["price"],
+        params={"ids": ",".join(ids), "vs_currencies": "usd,cny", "include_24hr_change": "true",
+                "include_last_updated_at": "true"},
+        headers=_cg_headers(),
+        quota=c["quota"],
+        retries=1,
+    )
+    out = {}
+    for s in symbols:
+        d = (data or {}).get(s["crypto"]) or {}
+        if num(d.get("usd")) is None:
+            continue
+        out[s["id"]] = {"price": num(d["usd"]), "price_cny": num(d.get("cny")), "pct": num(d.get("usd_24h_change")),
+                        "ts": d.get("last_updated_at")}
+    if not out:
+        raise ValueError("CoinGecko 没有返回数据")
+    return out
+
+
+async def okx_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    c = crypto_conf("okx")
+    out = {}
+    for s in symbols:
+        if not s.get("okx"):
+            continue
+        data = await get_json(c["ticker"], params={"instId": s["okx"]}, quota=c["quota"], retries=1)
+        row = ((data or {}).get("data") or [{}])[0]
+        last, open24 = num(row.get("last")), num(row.get("open24h"))
+        if last is None:
+            continue
+        pct = (last / open24 - 1) * 100 if open24 else None
+        out[s["id"]] = {"price": last, "price_cny": None, "pct": pct, "ts": row.get("ts")}
+    if not out:
+        raise ValueError("OKX 没有返回数据")
+    return out
+
+
+async def binance_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    c = crypto_conf("binance")
+    out = {}
+    for s in symbols:
+        if not s.get("okx"):
+            continue
+        pair = s["okx"].replace("-", "")
+        data = await get_json(c["ticker"], params={"symbol": pair}, quota=c["quota"], retries=1)
+        last = num((data or {}).get("lastPrice"))
+        if last is None:
+            continue
+        out[s["id"]] = {"price": last, "price_cny": None, "pct": num(data.get("priceChangePercent")),
+                        "ts": data.get("closeTime")}
+    if not out:
+        raise ValueError("Binance 没有返回数据")
+    return out
+
+
+CRYPTO_QUOTE_PROVIDERS = [("CoinGecko", coingecko_quotes), ("OKX", okx_quotes), ("Binance", binance_quotes)]
+
+
+async def coingecko_history(symbol: dict[str, Any], days: int) -> list[dict[str, Any]]:
+    c = crypto_conf("coingecko")
+    url = c["market_chart"].replace("{id}", symbol["crypto"])
+    data = await get_json(url, params={"vs_currency": "usd", "days": days, "interval": "daily"},
+                          headers=_cg_headers(), quota=c["quota"], retries=1)
+    by_day: dict[str, float] = {}
+    for ms, price in (data or {}).get("prices") or []:
+        dt = ts_to_cn(ms)
+        if dt is not None and num(price) is not None:
+            by_day[dt.date().isoformat()] = float(price)  # 同一天取最后一个点
+    points = [{"date": d, "close": p} for d, p in sorted(by_day.items())]
+    if not points:
+        raise ValueError("CoinGecko 没有返回历史数据")
+    return points[-days:]
+
+
+async def okx_history(symbol: dict[str, Any], days: int) -> list[dict[str, Any]]:
+    c = crypto_conf("okx")
+    data = await get_json(c["candles"], params={"instId": symbol["okx"], "bar": "1Dutc", "limit": min(days, 100)},
+                          quota=c["quota"], retries=1)
+    points = []
+    for row in reversed((data or {}).get("data") or []):  # 接口按时间倒序返回
+        dt = ts_to_cn(row[0])
+        if dt is not None and num(row[4]) is not None:
+            points.append({"date": dt.date().isoformat(), "open": num(row[1]), "high": num(row[2]),
+                           "low": num(row[3]), "close": num(row[4])})
+    if not points:
+        raise ValueError("OKX 没有返回历史数据")
+    return points
+
+
+CRYPTO_HISTORY_PROVIDERS = [("CoinGecko", coingecko_history), ("OKX", okx_history)]

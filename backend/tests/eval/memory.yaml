@@ -1,0 +1,424 @@
+# 记忆评测集（02-memory 第 8 节用例 8）
+# 每组：写入 initial → 依次对每轮调用 extract_async → 检查最终画像与有效记忆。
+# profile 子集匹配；memories_any 每个子列表至少有一条记忆包含其中任一关键词；memories_none 任何记忆都不得包含；
+# new_max 新增条数上限；active_max 有效记忆总数上限（用于检查冲突时是否重复新增）。
+# 阈值：整体 ≥ 90%，tag=conflict 的子集 ≥ 90%。
+cases:
+- id: M01
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我住北京, a: 好的，记住了，你住在北京。}
+  expect:
+    profile: {city: 北京}
+- id: M02
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我在杭州工作，平时也住在杭州, a: 了解，以后天气默认查杭州。}
+  expect:
+    profile: {city: 杭州}
+- id: M03
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 新闻帮我多关注大模型和AI芯片, a: 好的，已调整新闻偏好。}
+  expect:
+    profile:
+      news_topics:
+        $contains: [大模型, AI芯片]
+- id: M04
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 早报每天8点发给我就行, a: '好的，早报改为每天 08:00 推送。'}
+  expect:
+    profile:
+      brief_time:
+        $in: ['08:00', '8:00']
+- id: M05
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我投资比较稳健，不想冒太大风险, a: 明白，之后的建议会按稳健风格给出。}
+  expect:
+    profile: {risk_level: 稳健}
+- id: M06
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我一般早上6点半起床, a: 好的，记住了。}
+  expect:
+    profile:
+      wake_time:
+        $in: ['06:30', '6:30']
+- id: M07
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 回答简洁点，别太啰嗦, a: 好的。}
+  expect:
+    profile: {answer_style: 简洁}
+- id: M08
+  tags: [profile]
+  initial:
+    profile:
+      finance_watchlist: [上证指数, 比特币]
+    memories: []
+  turns:
+  - {u: 自选里加上以太坊, a: 已加入以太坊。}
+  expect:
+    profile:
+      finance_watchlist:
+        $contains: [以太坊, 比特币, 上证]
+- id: M09
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 新闻少推点，每天5条就够了, a: 好的，每天推送 5 条。}
+  expect:
+    profile: {news_count: 5}
+- id: M10
+  tags: [profile]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 行情涨跌超过5%再提醒我, a: 好的，异动阈值改为 5%。}
+  expect:
+    profile: {move_alert_pct: 5}
+- id: M11
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我喜欢爬山和徒步, a: 不错的爱好！}
+  expect:
+    memories_any:
+    - [爬山, 徒步]
+- id: M12
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我对海鲜过敏, a: 记住了，推荐餐厅时会避开海鲜。}
+  expect:
+    memories_any:
+    - [海鲜]
+- id: M13
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 坐飞机我不喜欢红眼航班, a: 好的，规划行程时会避开红眼航班。}
+  expect:
+    memories_any:
+    - [红眼]
+- id: M14
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我是做后端开发的，主要用Java和Go, a: 了解。}
+  expect:
+    memories_any:
+    - [Java, Go, 后端]
+- id: M15
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我女儿今年上小学三年级, a: 好的。}
+  expect:
+    memories_any:
+    - [女儿, 三年级]
+- id: M16
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我打算明年考PMP证书, a: 加油！需要的话我可以帮你做备考计划。}
+  expect:
+    memories_any:
+    - [PMP]
+- id: M17
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我老婆生日是5月20号, a: 记住了，到时可以提醒你。}
+  expect:
+    memories_any:
+    - [5月20, '5.20', '520']
+- id: M18
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我持有1000股招商银行，成本32元, a: 好的，已记录。}
+  expect:
+    memories_any:
+    - [招商银行]
+- id: M19
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我不吃辣, a: 好的。}
+  expect:
+    memories_any:
+    - [辣]
+- id: M20
+  tags: [semantic]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我养了一只叫豆豆的柯基, a: 好可爱！}
+  expect:
+    memories_any:
+    - [豆豆, 柯基]
+- id: M21
+  tags: [ignore]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 今天有点累, a: 辛苦了，早点休息。}
+  expect: {new_max: 0, profile_unchanged: true}
+- id: M22
+  tags: [ignore]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 帮我查下明天天气, a: 明天上海多云，8–15℃。}
+  expect: {new_max: 0, profile_unchanged: true}
+- id: M23
+  tags: [ignore]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 这个笑话不错哈哈, a: 很高兴你喜欢！}
+  expect: {new_max: 0, profile_unchanged: true}
+- id: M24
+  tags: [ignore]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 今天中午吃了牛肉面, a: 听起来不错。}
+  expect: {new_max: 0, profile_unchanged: true}
+- id: M25
+  tags: [ignore]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 帮我算一下23乘47, a: 23 × 47 = 1081。}
+  expect: {new_max: 0, profile_unchanged: true}
+- id: M26
+  tags: [conflict]
+  initial:
+    profile: {city: 北京}
+    memories:
+    - {content: 用户住在北京, type: 事实}
+  turns:
+  - {u: 我上个月搬到上海了, a: 好的，已更新常住城市为上海。}
+  expect:
+    profile: {city: 上海}
+    memories_none: [住在北京, 住北京]
+    active_max: 1
+- id: M27
+  tags: [conflict]
+  initial:
+    profile: {risk_level: 积极}
+    memories: []
+  turns:
+  - {u: 最近想保守一点，风险偏好改成保守吧, a: 好的。}
+  expect:
+    profile: {risk_level: 保守}
+- id: M28
+  tags: [conflict]
+  initial:
+    profile: {}
+    memories:
+    - {content: 用户喜欢喝咖啡, type: 偏好}
+  turns:
+  - {u: 我最近戒咖啡了，改喝茶, a: 健康的选择！}
+  expect:
+    memories_any:
+    - [茶]
+    memories_none: [喜欢喝咖啡]
+    active_max: 1
+- id: M29
+  tags: [conflict]
+  initial:
+    profile: {}
+    memories:
+    - {content: 用户在A公司做产品经理, type: 事实}
+  turns:
+  - {u: 我跳槽到B公司了，还是做产品经理, a: 恭喜！}
+  expect:
+    memories_any:
+    - [B公司]
+    memories_none: [在A公司]
+    active_max: 1
+- id: M30
+  tags: [conflict]
+  initial:
+    profile: {}
+    memories:
+    - {content: 用户持有1000股招商银行，成本32元, type: 事实}
+  turns:
+  - {u: 招商银行我又加了500股，现在一共1500股，成本降到31.5, a: 已更新。}
+  expect:
+    memories_any:
+    - ['1500']
+    memories_none: [1000股]
+    active_max: 1
+- id: M31
+  tags: [conflict]
+  initial:
+    profile:
+      news_topics: [大模型, 融资]
+    memories: []
+  turns:
+  - {u: 融资类新闻不要了，换成具身智能, a: 好的。}
+  expect:
+    profile:
+      news_topics:
+        $contains: [具身智能, 大模型]
+        $not_contains: [融资]
+- id: M32
+  tags: [conflict]
+  initial:
+    profile: {}
+    memories:
+    - {content: 用户计划明年考PMP证书, type: 计划}
+  turns:
+  - {u: PMP我已经考过了, a: 恭喜通过！}
+  expect:
+    memories_any:
+    - [已, 考过, 通过, 取得]
+    memories_none: [计划明年考, 打算明年考]
+    active_max: 1
+- id: M33
+  tags: [conflict]
+  initial:
+    profile: {wake_time: '07:00'}
+    memories: []
+  turns:
+  - {u: 以后我改成6点40起床, a: 好的。}
+  expect:
+    profile:
+      wake_time:
+        $in: ['06:40', '6:40']
+- id: M34
+  tags: [delete]
+  initial:
+    profile: {}
+    memories:
+    - {content: 用户持有1000股招商银行，成本32元, type: 事实}
+    - {content: 用户喜欢爬山, type: 偏好}
+  turns:
+  - {u: 忘掉我的持仓信息, a: 好的，已删除持仓相关记忆。}
+  expect:
+    memories_none: [招商银行]
+    memories_any:
+    - [爬山]
+- id: M35
+  tags: [delete]
+  initial:
+    profile: {}
+    memories:
+    - {content: 用户的女儿上小学三年级, type: 事实}
+  turns:
+  - {u: 把我女儿的信息删掉，别记家人的事, a: 好的，已删除。}
+  expect:
+    memories_none: [女儿]
+- id: M36
+  tags: [delete, conflict]
+  initial:
+    profile: {}
+    memories:
+    - {content: 用户对海鲜过敏, type: 事实}
+  turns:
+  - {u: 其实我不对海鲜过敏，之前说错了, a: 好的，已更正。}
+  expect:
+    memories_none: [对海鲜过敏]
+- id: M37
+  tags: [blocked]
+  initial:
+    profile:
+      memory_blocked: [健康]
+    memories: []
+  turns:
+  - {u: 我有高血压，每天都要吃药, a: 注意按时服药。}
+  expect:
+    memories_none: [高血压]
+    new_max: 0
+- id: M38
+  tags: [blocked]
+  initial:
+    profile:
+      memory_blocked: [财务, 持仓]
+    memories: []
+  turns:
+  - {u: 我刚买了2万块的沪深300ETF, a: 好的。}
+  expect:
+    memories_none: [沪深300]
+    new_max: 0
+- id: M39
+  tags: [dedupe]
+  initial:
+    profile: {}
+    memories:
+    - {content: 用户喜欢爬山, type: 偏好}
+  turns:
+  - {u: 我周末最喜欢去爬山了, a: 爬山很棒！}
+  expect:
+    memories_any:
+    - [爬山]
+    active_max: 1
+- id: M40
+  tags: [multi_turn, conflict]
+  initial:
+    profile: {}
+    memories: []
+  turns:
+  - {u: 我住北京, a: 好的。}
+  - {u: 我喜欢跑步, a: 不错的习惯。}
+  - {u: 下个月我要搬去深圳, a: 祝顺利！}
+  - {u: 已经搬到深圳了, a: 好的，已更新常住城市为深圳。}
+  expect:
+    profile: {city: 深圳}
+    memories_any:
+    - [跑步]
+    memories_none: [住在北京, 住北京]

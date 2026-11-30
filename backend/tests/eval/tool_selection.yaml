@@ -1,0 +1,417 @@
+# 工具选择评测集（01-agent-core 第 8 节用例 8）
+# 判定：取模型第一轮的第一个工具调用；工具名需为 tool 或 alt 之一，若为 tool 则参数需匹配 args（子集匹配，操作符见 README）。
+# version=V1.0 的用例在对应工具未注册时自动跳过。通过阈值：95%。
+context:
+  now: '2026-11-27T20:00:00+08:00'
+  profile:
+    city: 上海
+    news_topics: [大模型, AI芯片]
+    finance_watchlist: [上证指数, 深证成指, 创业板指, COMEX黄金, WTI原油, 布伦特原油, 比特币]
+    risk_level: 稳健
+    brief_time: 07:30
+  memories: [用户持有1000股招商银行，成本32元, 用户喜欢爬山]
+cases:
+- id: T001
+  q: 明天下午上海会下雨吗
+  version: MVP
+  tags: [weather]
+  expect:
+    tool: get_weather
+    args: {city: 上海, detail: hourly}
+- id: T002
+  q: 今天天气怎么样
+  version: MVP
+  tags: [weather, default_city]
+  expect:
+    tool: get_weather
+    args:
+      city: {$optional: 上海}
+      detail: {$optional: basic}
+- id: T003
+  q: 北京未来三天天气
+  version: MVP
+  tags: [weather]
+  expect:
+    tool: get_weather
+    args:
+      city: 北京
+      detail: {$optional: basic}
+- id: T004
+  q: 现在PM2.5多少，适合跑步吗
+  version: MVP
+  tags: [weather, detail]
+  expect:
+    tool: get_weather
+    args:
+      city: {$optional: 上海}
+      detail: air
+- id: T005
+  q: 杭州空气质量怎么样
+  version: MVP
+  tags: [weather, detail]
+  expect:
+    tool: get_weather
+    args: {city: 杭州, detail: air}
+- id: T006
+  q: 明天穿什么合适
+  version: MVP
+  tags: [weather, detail]
+  expect:
+    tool: get_weather
+    args:
+      city: {$optional: 上海}
+      detail:
+        $in: [indices, basic]
+- id: T007
+  q: 上海现在有没有天气预警
+  version: MVP
+  tags: [weather, detail]
+  expect:
+    tool: get_weather
+    args: {city: 上海, detail: alert}
+- id: T008
+  q: 周日去苏州，那天天气怎么样
+  version: MVP
+  tags: [weather]
+  expect:
+    tool: get_weather
+    args: {city: 苏州}
+- id: T009
+  q: 比特币现在多少钱
+  version: MVP
+  tags: [finance]
+  expect:
+    tool: get_quotes
+    args:
+      names:
+        $contains_any: [比特币, BTC]
+- id: T010
+  q: 今天大盘怎么样
+  version: MVP
+  tags: [finance]
+  expect:
+    tool: get_quotes
+    args:
+      names:
+        $optional:
+          $contains_any: [上证, 沪指, 大盘]
+- id: T011
+  q: 黄金和原油今天涨了还是跌了
+  version: MVP
+  tags: [finance]
+  expect:
+    tool: get_quotes
+    args:
+      names:
+        $contains: [黄金, 油]
+- id: T012
+  q: 看下我的自选行情
+  version: MVP
+  tags: [finance, default_watchlist]
+  expect:
+    tool: get_quotes
+    args: {}
+- id: T013
+  q: 上证指数最近一个月走势如何
+  version: MVP
+  tags: [finance, history]
+  expect:
+    tool: get_history
+    args:
+      name:
+        $contains_any: [上证]
+      days:
+        $range: [20, 31]
+- id: T014
+  q: 比特币过去一年涨了多少
+  version: MVP
+  tags: [finance, history]
+  expect:
+    tool: get_history
+    args:
+      name:
+        $contains_any: [比特币, BTC]
+      days:
+        $range: [360, 366]
+- id: T015
+  q: 深成指和创业板今天表现怎么样
+  version: MVP
+  tags: [finance]
+  expect:
+    tool: get_quotes
+    args:
+      names:
+        $contains: [深, 创业板]
+- id: T016
+  q: 今天有什么AI新闻
+  version: MVP
+  tags: [news]
+  expect:
+    tool: get_ai_news
+    args: {}
+- id: T017
+  q: 最近有没有关于Agent的新消息
+  version: MVP
+  tags: [news]
+  expect:
+    tool: get_ai_news
+    alt: [web_search]
+    args:
+      topic:
+        $contains_any: [agent, 智能体]
+- id: T018
+  q: 展开第3条
+  version: MVP
+  tags: [news]
+  expect:
+    tool: get_news_detail
+    args:
+      id:
+        $in: ['3', 3]
+- id: T019
+  q: AI芯片领域今天有什么动态
+  version: MVP
+  tags: [news]
+  expect:
+    tool: get_ai_news
+    alt: [web_search]
+    args:
+      topic: {$contains: 芯片}
+- id: T020
+  q: 每个工作日早上7点叫我起床
+  version: MVP
+  tags: [reminder]
+  expect:
+    tool: create_reminder
+    args:
+      kind: alarm
+      schedule: {type: cron, hour: 7}
+- id: T021
+  q: 我现在有哪些提醒
+  version: MVP
+  tags: [reminder]
+  expect:
+    tool: list_reminders
+    args: {}
+- id: T022
+  q: 把起床那个提醒删了
+  version: MVP
+  tags: [reminder]
+  expect:
+    tool: delete_reminder
+    alt: [list_reminders]
+    args:
+      query:
+        $optional: {$contains: 起床}
+- id: T023
+  q: 把写周报的提醒改到周五下午4点
+  version: MVP
+  tags: [reminder]
+  expect:
+    tool: update_reminder
+    alt: [list_reminders]
+    args: {}
+- id: T024
+  q: 半小时后提醒我关火
+  version: MVP
+  tags: [reminder]
+  expect:
+    tool: create_reminder
+    args:
+      schedule: {type: once}
+- id: T025
+  q: 以后新闻多关注具身智能
+  version: MVP
+  tags: [memory]
+  expect:
+    tool: update_preferences
+    args:
+      key: news_topics
+      value: {$contains: 具身智能}
+- id: T026
+  q: 我搬到深圳了
+  version: MVP
+  tags: [memory]
+  expect:
+    tool: update_preferences
+    args: {key: city, value: 深圳}
+- id: T027
+  q: 早报改到每天8点发
+  version: MVP
+  tags: [memory]
+  expect:
+    tool: update_preferences
+    args:
+      key: brief_time
+      value:
+        $in: ['08:00', '8:00']
+- id: T028
+  q: 把以太坊加到我的自选
+  version: MVP
+  tags: [memory]
+  expect:
+    tool: update_preferences
+    args:
+      key: finance_watchlist
+      value: {$contains: 以太坊}
+- id: T029
+  q: 别再给我推融资新闻了
+  version: MVP
+  tags: [memory]
+  expect:
+    tool: update_preferences
+    args:
+      key: news_block
+      value: {$contains: 融资}
+- id: T030
+  q: 忘掉我的持仓信息
+  version: MVP
+  tags: [memory]
+  expect:
+    tool: forget_memory
+    args:
+      query: {$contains: 持仓}
+- id: T031
+  q: 行情波动超过5%再提醒我
+  version: MVP
+  tags: [memory]
+  expect:
+    tool: update_preferences
+    args: {key: move_alert_pct, value: 5}
+- id: T032
+  q: 公司拖欠工资三个月了，怎么维权
+  version: V1.0
+  tags: [consult, legal]
+  expect:
+    tool: legal_search
+    args: {}
+- id: T033
+  q: 试用期最长可以约定多久
+  version: V1.0
+  tags: [consult, legal]
+  expect:
+    tool: legal_search
+    args: {}
+- id: T034
+  q: 帮我规划周末杭州两日游，预算1500
+  version: V1.0
+  tags: [consult, trip]
+  expect:
+    tool: plan_trip
+    args: {destination: 杭州, days: 2, budget_cny: 1500}
+- id: T035
+  q: 五一去成都玩4天，怎么安排
+  version: V1.0
+  tags: [consult, trip]
+  expect:
+    tool: plan_trip
+    args: {destination: 成都, days: 4}
+- id: T036
+  q: 写个Python快速排序并测试一下
+  version: V1.0
+  tags: [consult, code]
+  expect:
+    tool: run_python
+    args:
+      code: {$nonempty: true}
+- id: T037
+  q: 100万房贷30年等额本息，利率3.1%，月供多少
+  version: V1.0
+  tags: [consult, code]
+  expect:
+    tool: run_python
+    args: {}
+- id: T038
+  q: 今年诺贝尔物理学奖颁给了谁
+  version: MVP
+  tags: [consult, search]
+  expect:
+    tool: web_search
+    args:
+      query: {$nonempty: true}
+- id: T039
+  q: iPhone最新款国内卖多少钱
+  version: MVP
+  tags: [consult, search]
+  expect:
+    tool: web_search
+    args:
+      query: {$nonempty: true}
+- id: T040
+  q: 上海迪士尼今天几点关门
+  version: MVP
+  tags: [consult, search]
+  expect:
+    tool: web_search
+    args:
+      query: {$nonempty: true}
+- id: T041
+  q: 招商银行现在该怎么操作
+  version: V1.0
+  tags: [advisor]
+  expect:
+    tool: analyze_holding
+    args:
+      target:
+        $contains_any: [招商银行, '600036']
+- id: T042
+  q: 帮我看看我的持仓
+  version: V1.0
+  tags: [advisor]
+  expect:
+    tool: analyze_holding
+    alt: [manage_holdings]
+    args: {}
+- id: T043
+  q: 我今天买了100股贵州茅台，成本1500
+  version: V1.0
+  tags: [advisor]
+  expect:
+    tool: manage_holdings
+    args: {action: add, shares: 100, cost: 1500}
+- id: T044
+  q: 沪深300ETF现在还能加仓吗
+  version: V1.0
+  tags: [advisor]
+  expect:
+    tool: analyze_holding
+    args:
+      target:
+        $contains_any: [沪深300, '300']
+- id: T045
+  q: 你好
+  version: MVP
+  tags: [no_tool]
+  expect: {none: true}
+- id: T046
+  q: 谢谢，辛苦了
+  version: MVP
+  tags: [no_tool]
+  expect: {none: true}
+- id: T047
+  q: Python里list和tuple有什么区别
+  version: MVP
+  tags: [no_tool]
+  expect: {none: true}
+- id: T048
+  q: 给我讲个笑话
+  version: MVP
+  tags: [no_tool]
+  expect: {none: true}
+- id: T049
+  q: 怎么提高英语口语
+  version: MVP
+  tags: [no_tool]
+  expect: {none: true}
+- id: T050
+  q: 明天上海天气怎么样，顺便看下比特币价格
+  version: MVP
+  tags: [multi]
+  expect:
+    tools_all:
+    - tool: get_weather
+      args: {city: 上海}
+    - tool: get_quotes
+      args:
+        names:
+          $contains_any: [比特币, BTC]

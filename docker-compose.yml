@@ -1,0 +1,37 @@
+# 服务器上的目录（默认 /opt/personal-agent）：
+#   docker-compose.yml   本文件
+#   .env                 只写一行：APP_IMAGE=ghcr.io/<你的账号>/personal-agent:latest
+#   app.env              应用配置，从 backend/.env.example 复制后填写（含 API_TOKEN、LLM_PROVIDERS，不要提交到 git）
+#   data/                数据库、微信登录凭证、日志（要备份）
+#   Caddyfile            只在启用 HTTPS 时需要
+services:
+  app:
+    image: ${APP_IMAGE:-personal-agent:local}
+    build: .
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      RUN_BRIDGE: "true"      # 微信桥接随服务一起运行
+      BRIEF_ENABLED: "true"   # 独立播报：不依赖 Kiro / AWS Quick
+    volumes:
+      - ./data:/app/backend/data
+    ports:
+      - "127.0.0.1:8000:8000"  # 只对本机开放；对外访问走下面的 Caddy（HTTPS）
+
+  # 对外提供 HTTPS 网页：DOMAIN=助手.example.com docker compose --profile https up -d
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN:?请设置 DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  caddy_data:
