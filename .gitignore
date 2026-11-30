@@ -20,3 +20,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# 部署用的配置（含密钥）
+app.env
