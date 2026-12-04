@@ -288,23 +288,33 @@ async def _call_retry(uid: str, name: str, args: dict[str, Any]) -> ToolResult:
     return r
 
 
-async def build_brief(uid: str) -> str:
-    """天气 + 行情 + 新闻（每条带链接）。不调用大模型，不带“截至几点”之类的括号时间。"""
-    weather, air, quotes, news = await asyncio.gather(
+async def _brief_news(uid: str, mark_seen: bool) -> str:
+    from app.clawbot import alerts  # 延迟导入，避免循环依赖
+    from app.memory import prefs
+
+    count = int(await prefs.get_pref(uid, "news_count", 8))
+    try:
+        return await alerts.brief_news(uid, count=count, mark_seen=mark_seen)
+    except Exception:  # noqa: BLE001 - 新闻失败不能拖垮整份播报
+        return "**新闻**\n这一小时没取到新闻，下一个整点再试。"
+
+
+async def build_brief(uid: str, *, mark_seen: bool = False) -> str:
+    """天气 + 行情 + 新闻（只播没播过的、按重要性排序，网址单独一行）。不调用大模型。
+
+    mark_seen=True（真正发送时）会把这次的新闻记为已播；网页预览不记。
+    """
+    weather, air, quotes, news_text = await asyncio.gather(
         _call_retry(uid, "get_weather", {}),
         _call_retry(uid, "get_weather", {"detail": "air", "days": 1}),
         _call_retry(uid, "get_quotes", {}),
-        _call_retry(uid, "get_news", {}),
+        _brief_news(uid, mark_seen),
     )
     air_line = ""
     if air.ok:
         a = air.data.get("air") or {}
         air_line = f"\n空气：AQI {a.get('aqi_cn')}（{a.get('level', '')}），PM2.5 {a.get('pm25')}"
-    parts = ["【个人播报】", fmt_weather(weather, stamp=False) + air_line, fmt_quotes(quotes, stamp=False),
-             fmt_news(news, stamp=False)]
-    failed = (news.data or {}).get("failed_sources") if news.ok and isinstance(news.data, dict) else None
-    if failed:
-        parts.append("> 没取到的新闻源：" + "、".join(str(f.get("source")) for f in failed))
+    parts = ["【个人播报】", fmt_weather(weather, stamp=False) + air_line, fmt_quotes(quotes, stamp=False), news_text]
     return "\n\n".join(parts)
 
 

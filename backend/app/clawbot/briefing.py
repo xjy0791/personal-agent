@@ -42,9 +42,14 @@ def parse_times(spec: str | list[str] | None) -> list[tuple[int, int]]:
     return sorted(out)
 
 
+OLD_DEFAULT = [(h, 30) for h in range(7, 24)]  # 以前的默认值：07:30–23:30
+
+
 async def load_times(uid: str) -> list[tuple[int, int]]:
-    user = await prefs.get_pref(uid, "brief_times", None)
-    return parse_times(user) or parse_times(settings.BRIEF_TIMES)
+    user = parse_times(await prefs.get_pref(uid, "brief_times", None))
+    if user == OLD_DEFAULT:  # 网页里存着旧默认值：按新默认（整点）走
+        user = []
+    return user or parse_times(settings.BRIEF_TIMES)
 
 
 def due_slot(now: datetime, times: list[tuple[int, int]], last: str | None) -> str | None:
@@ -76,7 +81,8 @@ def next_fire(now: datetime, times: list[tuple[int, int]]) -> datetime | None:
 
 async def send_now(uid: str, *, build: Callable[[str], Awaitable[str]] | None = None) -> tuple[int, bool]:
     """现在生成一份播报并写入发件箱，返回 (发件箱编号, 是否因重复被合并)。"""
-    text = await asyncio.wait_for((build or commands.build_brief)(uid), BUILD_TIMEOUT_S)
+    make = build or (lambda u: commands.build_brief(u, mark_seen=True))  # 真发送才把新闻记为已播
+    text = await asyncio.wait_for(make(uid), BUILD_TIMEOUT_S)
     return await delivery.send_to_id(uid, text)
 
 
