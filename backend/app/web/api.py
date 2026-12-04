@@ -6,14 +6,14 @@
 from __future__ import annotations
 
 import asyncio
-import hmac
 import time
+from contextvars import ContextVar
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app import VERSION
+from app import VERSION, delivery, users
 from app.clawbot import account as acct
 from app.clawbot import briefing, store
 from app.config import settings
@@ -31,27 +31,132 @@ HIDDEN_PREFS = {"brief_time", "wake_time"}  # 旧的单个时间点，网页里�
 _fails: dict[str, list[float]] = {}
 
 
+_current: ContextVar[dict[str, Any]] = ContextVar("current_user")
+
+
 def uid() -> str:
-    return settings.MCP_USER_ID
+    """当前请求的用户 ID（由令牌决定）。"""
+    return _current.get()["user_id"]
 
 
-def require_token(request: Request, authorization: str = Header(default="")) -> None:
-    token = settings.API_TOKEN.strip()
-    if len(token) < MIN_TOKEN_LEN:
+def me() -> dict[str, Any]:
+    return _current.get()
+
+
+async def require_token(request: Request, authorization: str = Header(default="")) -> None:
+    if len(settings.API_TOKEN.strip()) < MIN_TOKEN_LEN:
         raise HTTPException(503, f"网页后台没有开启：请在 backend/.env 设置 API_TOKEN（至少 {MIN_TOKEN_LEN} 位随机字符）后重启")
     who = request.client.host if request.client else "?"
     now = time.monotonic()
     recent = [t for t in _fails.get(who, []) if now - t < FAIL_WINDOW_S]
     if len(recent) >= FAIL_LIMIT:
         raise HTTPException(429, "输错次数太多，请 10 分钟后再试")
-    given = authorization.removeprefix("Bearer ").strip()
-    if not hmac.compare_digest(given.encode(), token.encode()):
+    user = await users.resolve_token(authorization.removeprefix("Bearer ").strip())
+    if user is None:
         _fails[who] = [*recent, now]
         raise HTTPException(401, "令牌不对")
     _fails.pop(who, None)
+    _current.set(user)
+
+
+async def require_admin() -> None:
+    if not me()["is_admin"]:
+        raise HTTPException(403, "只有管理员可以做这个")
 
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
+
+
+# ---------------------------------------------------------------- 我和用户管理
+def _public(u: dict[str, Any]) -> dict[str, Any]:
+    """给网页看的用户信息：机器人地址里的 key 是密码，只显示末 4 位。"""
+    t = u.get("target") or ""
+    return {"user_id": u["user_id"], "name": u["name"], "channel": u["channel"], "enabled": u["enabled"],
+            "is_admin": u["is_admin"], "target_hint": ("…" + t[-4:]) if t else ""}
+
+
+def _me_public() -> dict[str, Any]:
+    return _public(me())
+
+
+class ChannelBody(BaseModel):
+    channel: Literal["wecom_webhook", "none"]
+    target: str = ""
+
+
+@router.put("/me/channel")
+async def put_my_channel(body: ChannelBody) -> dict[str, Any]:
+    if me()["is_admin"]:
+        raise HTTPException(400, "管理员用微信 ClawBot，不用在这里设置")
+    try:
+        u = await users.update_user(uid(), channel=body.channel, target=body.target)
+    except users.UserError as e:
+        raise HTTPException(400, str(e)) from e
+    _current.set(u)
+    return _public(u)
+
+
+@router.post("/me/test")
+async def send_test() -> dict[str, Any]:
+    try:
+        await delivery.send_to(me(), f"✅ 测试消息：{me()['name']}，推送渠道通了。")
+    except (delivery.DeliveryError, users.UserError) as e:
+        raise HTTPException(400, str(e)) from e
+    return {"ok": True}
+
+
+class NewUserBody(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
+    channel: Literal["wecom_webhook", "none"] = "none"
+    target: str = ""
+
+
+class UserPatch(BaseModel):
+    name: str | None = None
+    enabled: bool | None = None
+    channel: Literal["wecom_webhook", "none"] | None = None
+    target: str | None = None
+
+
+@router.get("/users", dependencies=[Depends(require_admin)])
+async def list_all_users() -> dict[str, Any]:
+    return {"users": [_public(u) for u in await users.list_users()]}
+
+
+@router.post("/users", dependencies=[Depends(require_admin)])
+async def add_user(body: NewUserBody) -> dict[str, Any]:
+    try:
+        u, token = await users.create_user(body.name, body.channel, body.target)
+    except users.UserError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"user": _public(u), "token": token, "note": "令牌只显示这一次，请马上发给对方"}
+
+
+@router.put("/users/{user_id}", dependencies=[Depends(require_admin)])
+async def patch_user(user_id: str, body: UserPatch) -> dict[str, Any]:
+    try:
+        u = await users.update_user(user_id, name=body.name, channel=body.channel, target=body.target,
+                                    enabled=body.enabled)
+    except users.UserError as e:
+        raise HTTPException(400, str(e)) from e
+    return _public(u)
+
+
+@router.post("/users/{user_id}/token", dependencies=[Depends(require_admin)])
+async def new_token(user_id: str) -> dict[str, Any]:
+    try:
+        return {"token": await users.rotate_token(user_id), "note": "旧令牌已失效；新令牌只显示这一次"}
+    except users.UserError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/users/{user_id}", dependencies=[Depends(require_admin)])
+async def remove_user(user_id: str) -> dict[str, Any]:
+    try:
+        await users.delete_user(user_id)
+    except users.UserError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"deleted": user_id}
 
 
 # ---------------------------------------------------------------- 状态
@@ -64,6 +169,7 @@ async def status() -> dict[str, Any]:
     times = await briefing.load_times(uid())
     nxt = briefing.next_fire(now_cn(), times)
     return {
+        "me": _me_public(),
         "version": VERSION,
         "bound": acct.load_account() is not None,
         "bridge": {"alive": alive, "last_heartbeat": last},
@@ -144,8 +250,25 @@ async def brief_preview() -> dict[str, str]:
 
 @router.post("/brief/send")
 async def brief_send() -> dict[str, Any]:
-    oid, dup = await briefing.send_now(uid())
+    try:
+        oid, dup = await briefing.send_now(uid())
+    except (delivery.DeliveryError, users.UserError) as e:
+        raise HTTPException(400, str(e)) from e
     return {"outbox_id": oid, "duplicate": dup}
+
+
+@router.get("/alerts/preview")
+async def alerts_preview() -> dict[str, Any]:
+    """现在的新闻各得多少分，哪些会被即时推送（只看不发）。"""
+    from app.clawbot import alerts
+
+    now = now_cn()
+    min_score = int(await prefs.get_pref(uid(), "alert_min_score", alerts.DEFAULT_MIN_SCORE))
+    cands = await asyncio.wait_for(alerts.candidates(uid(), now), alerts.BUILD_TIMEOUT_S)
+    rows = [{"title": c["title"], "source": c["source"], "url": c["url"], "score": c["score"],
+             "will_push": c["score"]["total"] >= min_score and c["score"]["ai"] > 0}
+            for c in cands[:15]]
+    return {"min_score": min_score, "items": rows}
 
 
 # ---------------------------------------------------------------- 提问

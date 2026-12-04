@@ -86,7 +86,7 @@ class Settings(BaseSettings):
 
     # ---- 独立运行（不依赖 Kiro / AWS Quick）----
     BRIEF_ENABLED: bool = False  # true：桥接程序自己按时间表取数、排版、推送播报
-    BRIEF_TIMES: str = ",".join(f"{h:02d}:30" for h in range(7, 24))  # 默认 07:30 到 23:30 每小时一次；网页里改的优先
+    BRIEF_TIMES: str = ",".join(f"{h:02d}:00" for h in range(7, 24))  # 默认 07:00 到 23:00 每个整点；网页里改的优先
     RUN_BRIDGE: bool = False  # true：Web 服务启动时一并运行微信桥接程序（云端单进程部署用）
 
     # ---- 复杂问题经邮件转给 Quick（Quick 收到邮件后自动运行“私人助理”）----

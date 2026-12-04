@@ -23,11 +23,11 @@ def test_parse_times():
     assert briefing.parse_times(None) == []
 
 
-def test_default_times_are_hourly_from_0730_to_2330():
+def test_default_times_are_hourly_from_0700_to_2300():
     from app.config import settings
 
     times = briefing.parse_times(settings.BRIEF_TIMES)
-    assert times[0] == (7, 30) and times[-1] == (23, 30) and len(times) == 17
+    assert times[0] == (7, 0) and times[-1] == (23, 0) and len(times) == 17
 
 
 def test_due_slot():
