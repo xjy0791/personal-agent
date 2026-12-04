@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
+from app import delivery, users
 from app.clawbot import store
 from app.memory import prefs
 from app.providers import feeds
@@ -141,7 +142,8 @@ async def run_once(
     now = now or now_cn()
     if await prefs.get_pref(uid, "alert_enabled", "开") == "关" or in_quiet_hours(now):
         return 0
-    state = await store.get_state(STATE_KEY) or {}
+    key = STATE_KEY if uid == users.admin_id() else f"{STATE_KEY}:{uid}"
+    state = await store.get_state(key) or {}
     today = now.astimezone(TZ_CN).strftime("%Y-%m-%d")
     count = state.get("count", 0) if state.get("day") == today else 0
     limit = int(await prefs.get_pref(uid, "alert_daily_max", DEFAULT_DAILY_MAX))
@@ -153,19 +155,25 @@ async def run_once(
     if not chosen:
         return 0
     ids = [*state.get("ids", []), *(c["id"] for c in chosen)][-KEEP_IDS:]
-    await store.set_state(STATE_KEY, {"day": today, "count": count + len(chosen), "ids": ids})  # 先记账，防重发
-    await store.enqueue(render(chosen, now))
+    await store.set_state(key, {"day": today, "count": count + len(chosen), "ids": ids})  # 先记账，防重发
+    await delivery.send_to_id(uid, render(chosen, now))
     return len(chosen)
 
 
-async def alert_loop(stop: asyncio.Event, uid: str, *, tick: float = TICK_S) -> None:
-    log.info("要闻即时推送已启动（每 %d 分钟检查一次）", int(tick // 60))
+async def alert_loop(stop: asyncio.Event, *, tick: float = TICK_S) -> None:
+    log.info("要闻即时推送已启动（每 %d 分钟检查一次，每个用户按自己的设置）", int(tick // 60))
     while not stop.is_set():
         try:
-            n = await run_once(uid)
-            if n:
-                log.info("要闻推送 %d 条", n)
-        except Exception:  # noqa: BLE001 - 出错不能让循环退出
-            log.exception("要闻推送失败")
+            people = await users.active_users()
+        except Exception:  # noqa: BLE001
+            log.exception("读取用户名单失败")
+            people = []
+        for person in people:
+            try:
+                n = await run_once(person["user_id"])
+                if n:
+                    log.info("要闻推送 %s：%d 条", person["user_id"], n)
+            except Exception:  # noqa: BLE001 - 一个用户出错不影响其他人
+                log.exception("要闻推送失败：%s", person["user_id"])
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=tick)

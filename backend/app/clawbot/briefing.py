@@ -12,6 +12,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 
+from app import delivery, users
 from app.clawbot import store
 from app.config import settings
 from app.memory import prefs
@@ -76,7 +77,7 @@ def next_fire(now: datetime, times: list[tuple[int, int]]) -> datetime | None:
 async def send_now(uid: str, *, build: Callable[[str], Awaitable[str]] | None = None) -> tuple[int, bool]:
     """现在生成一份播报并写入发件箱，返回 (发件箱编号, 是否因重复被合并)。"""
     text = await asyncio.wait_for((build or commands.build_brief)(uid), BUILD_TIMEOUT_S)
-    return await store.enqueue(text)
+    return await delivery.send_to_id(uid, text)
 
 
 async def brief_loop(
@@ -97,5 +98,35 @@ async def brief_loop(
                 log.info("播报 %s 已写入发件箱 #%s%s", slot, oid, "（重复，已合并）" if dup else "")
         except Exception:  # noqa: BLE001 - 播报出错不能让循环退出
             log.exception("生成播报失败")
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=tick)
+
+
+async def broadcast_loop(
+    stop: asyncio.Event,
+    *,
+    clock: Callable[[], datetime] = now_cn,
+    build: Callable[[str], Awaitable[str]] | None = None,
+    tick: float = TICK_S,
+) -> None:
+    """给每个启用的用户按他自己的时间点和订阅内容播报。用户可以随时增减，每轮重新读名单。"""
+    log.info("多用户独立播报已启动")
+    while not stop.is_set():
+        try:
+            people = await users.active_users()
+        except Exception:  # noqa: BLE001
+            log.exception("读取用户名单失败")
+            people = []
+        for person in people:
+            uid = person["user_id"]
+            key = LAST_SLOT_KEY if person["is_admin"] else f"{LAST_SLOT_KEY}:{uid}"
+            try:
+                slot = due_slot(clock(), await load_times(uid), await store.get_state(key))
+                if slot:
+                    await store.set_state(key, slot)  # 先记下，失败也不在同一档里反复重发
+                    oid, dup = await send_now(uid, build=build)
+                    log.info("播报 %s → %s 已送出 #%s%s", slot, uid, oid, "（重复，已合并）" if dup else "")
+            except Exception:  # noqa: BLE001 - 一个用户出错不影响其他人
+                log.exception("给 %s 播报失败", uid)
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=tick)

@@ -64,10 +64,15 @@ function showLogin(msg) {
   if (msg) toast(msg);
 }
 
-function showApp() {
+let ME = null;
+
+async function showApp() {
+  try { ME = (await api("/status")).me; } catch (_) { return; }  // 401 时 api() 已经回到登录页
   $("#login").hidden = true;
   $("#tabs").hidden = false;
   $("#logout").hidden = false;
+  $("#tab-users").hidden = !ME.is_admin;
+  $("#who").textContent = ME.name + (ME.is_admin ? "（管理员）" : "");
   openTab(document.querySelector("#tabs .active").dataset.tab);
 }
 
@@ -76,6 +81,7 @@ function openTab(name) {
   document.querySelectorAll(".tab").forEach((s) => { s.hidden = s.id !== name; });
   if (name === "overview") loadStatus();
   if (name === "settings") loadSettings();
+  if (name === "users") loadUsers();
 }
 
 $("#tabs").addEventListener("click", (e) => {
@@ -107,12 +113,19 @@ async function loadStatus() {
     const s = await api("/status");
     box.textContent = "";
     const h = s.push.health;
-    box.append(
+    const wechat = s.me.is_admin ? [
       card("微信桥接", s.bridge.alive ? "运行中" : "没有运行", s.bridge.alive ? "ok" : "bad"),
       card("推送", !h ? "还没推送过" : h.ok ? "正常" : "失败，需要你回复一条消息", !h ? "" : h.ok ? "ok" : "bad",
         h && !h.ok && h.error ? h.error : (h ? "最近一次：" + h.at.replace("T", " ").slice(0, 16) + " UTC" : "")),
       card("会话凭证", s.push.ctx_age_h == null ? "没有记录" : "已用 " + s.push.ctx_age_h + " 小时",
         s.push.ctx_age_h != null && s.push.ctx_age_h >= 20 ? "warn" : "", "约 24 小时失效；在微信里给 ClawBot 发任意一个字即可续期"),
+    ] : [
+      card("推送渠道", s.me.channel === "wecom_webhook" ? "企业微信群机器人" : "还没设置",
+        s.me.channel === "wecom_webhook" ? "ok" : "warn",
+        s.me.channel === "wecom_webhook" ? "地址 " + s.me.target_hint : "到“订阅设置”里填机器人地址"),
+    ];
+    box.append(
+      ...wechat,
       card("下一次播报", s.brief.enabled ? (s.brief.next ? s.brief.next.replace("T", " ") : "没有设置时间点") : "独立播报未开启",
         s.brief.enabled ? "" : "warn", s.brief.times.length + " 个时间点 / 天"),
       card("提问功能", s.llm_ready ? "可用" : "未配置大模型", s.llm_ready ? "ok" : "warn",
@@ -174,6 +187,8 @@ function checkbox(name, checked, onchange) {
 async function loadSettings() {
   try { settingsData = await api("/settings"); } catch (e) { toast(e.message); return; }
   const p = settingsData.prefs, f = $("#settings-form");
+  $("#channel-box").hidden = !!(ME && ME.is_admin);
+  f.elements.channel_target.value = "";
   for (const k of TEXT_FIELDS) f.elements[k].value = p[k] ?? "";
   for (const k of LIST_FIELDS) f.elements[k].value = (p[k] || []).join(", ");
   if (!(p.brief_times || []).length) f.elements.brief_times.placeholder = "默认：" + settingsData.default_times.join(", ");
@@ -198,8 +213,8 @@ async function loadSettings() {
 document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
   const f = $("#settings-form");
   f.elements.brief_times.value = b.dataset.preset === "hourly"
-    ? Array.from({ length: 17 }, (_, i) => String(i + 7).padStart(2, "0") + ":30").join(", ")
-    : "07:30, 12:30, 21:30";
+    ? Array.from({ length: 17 }, (_, i) => String(i + 7).padStart(2, "0") + ":00").join(", ")
+    : "07:00, 12:00, 21:00";
 }));
 
 async function savePref(key, value) {
@@ -264,6 +279,80 @@ $("#ask-form").addEventListener("submit", async (e) => {
     wait.remove();
     addMsg("bot err", err.message);
   } finally { btn.disabled = false; }
+});
+
+// ---------------------------------------------------------------- 推送渠道（普通用户）
+$("#btn-channel").addEventListener("click", async (e) => {
+  const btn = e.currentTarget, state = $("#channel-state");
+  const target = $("#settings-form").elements.channel_target.value.trim();
+  btn.disabled = true; state.textContent = "保存中……";
+  try {
+    if (target) await api("/me/channel", { method: "PUT", body: { channel: "wecom_webhook", target } });
+    await api("/me/test", { method: "POST" });
+    state.textContent = "已保存，测试消息已发出，去企业微信群里看看";
+    $("#settings-form").elements.channel_target.value = "";
+  } catch (err) { state.textContent = err.message; }
+  finally { btn.disabled = false; }
+});
+
+// ---------------------------------------------------------------- 用户管理（管理员）
+function button(text, onclick) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = text;
+  b.addEventListener("click", onclick);
+  return b;
+}
+
+function showToken(user, token) {
+  const out = $("#new-token");
+  out.hidden = false;
+  out.textContent = "用户：" + user + "\n令牌（只显示这一次，请马上发给对方）：\n" + token +
+    "\n对方打开本页面，输入这个令牌就能进入自己的设置。";
+}
+
+async function loadUsers() {
+  const box = $("#user-list");
+  try {
+    const r = await api("/users");
+    box.textContent = "";
+    for (const u of r.users) {
+      const row = document.createElement("div");
+      row.className = "row";
+      const info = document.createElement("span");
+      info.textContent = u.name + (u.is_admin ? "（管理员，微信 ClawBot）" :
+        "　渠道：" + (u.channel === "wecom_webhook" ? "企业微信群机器人 " + u.target_hint : "未设置"));
+      row.appendChild(info);
+      if (!u.is_admin) {
+        row.appendChild(checkbox("启用", u.enabled, async (input) => {
+          try { await api("/users/" + u.user_id, { method: "PUT", body: { enabled: input.checked } }); }
+          catch (e) { input.checked = !input.checked; toast(e.message); }
+        }));
+        row.appendChild(button("重置令牌", async () => {
+          try { showToken(u.name, (await api("/users/" + u.user_id + "/token", { method: "POST" })).token); }
+          catch (e) { toast(e.message); }
+        }));
+        row.appendChild(button("删除", async () => {
+          if (!confirm("删除 " + u.name + "？他的设置和记忆会一起删掉，不能恢复。")) return;
+          try { await api("/users/" + u.user_id, { method: "DELETE" }); loadUsers(); }
+          catch (e) { toast(e.message); }
+        }));
+      }
+      box.appendChild(row);
+    }
+  } catch (e) { box.textContent = e.message; }
+}
+
+$("#user-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.currentTarget;
+  const target = f.elements.target.value.trim();
+  try {
+    const r = await api("/users", { method: "POST",
+      body: { name: f.elements.name.value.trim(), channel: target ? "wecom_webhook" : "none", target } });
+    showToken(r.user.name, r.token);
+    f.reset();
+    loadUsers();
+  } catch (err) { toast(err.message); }
 });
 
 // ---------------------------------------------------------------- 启动

@@ -13,7 +13,9 @@
       <button data-tab="overview" class="active">概览</button>
       <button data-tab="settings">订阅设置</button>
       <button data-tab="ask">提问</button>
+      <button data-tab="users" id="tab-users" hidden>用户管理</button>
     </nav>
+    <span id="who" class="hint"></span>
     <button id="logout" class="link" hidden>退出</button>
   </header>
 
@@ -31,13 +33,19 @@
       <div id="status" class="cards"></div>
       <div class="row">
         <button id="btn-preview">预览播报</button>
-        <button id="btn-send">现在推送一份到微信</button>
+        <button id="btn-send">现在推送一份给我</button>
       </div>
       <pre id="preview" class="out" hidden></pre>
     </section>
 
     <section id="settings" class="tab" hidden>
       <form id="settings-form">
+        <fieldset id="channel-box" hidden>
+          <legend>推送到哪里</legend>
+          <p class="hint">在企业微信里建一个群（可以只有你自己），群设置 → 添加群机器人 → 复制 Webhook 地址，粘贴到这里。每个人的推送内容按自己的设置生成。</p>
+          <label>企业微信群机器人地址 <input name="channel_target" type="password" autocomplete="off" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…"></label>
+          <div class="row"><button type="button" id="btn-channel">保存并发一条测试消息</button><span id="channel-state" class="hint"></span></div>
+        </fieldset>
         <fieldset>
           <legend>天气</legend>
           <label>常住城市 <input name="city" maxlength="20" placeholder="上海"></label>
@@ -71,10 +79,10 @@
         </fieldset>
         <fieldset>
           <legend>播报时间</legend>
-          <label>每天推送的时间点（逗号分隔，24 小时制）<textarea name="brief_times" rows="2" placeholder="07:30, 12:30, 21:30"></textarea></label>
+          <label>每天推送的时间点（逗号分隔，24 小时制）<textarea name="brief_times" rows="2" placeholder="07:00, 12:00, 21:00"></textarea></label>
           <div class="row">
-            <button type="button" data-preset="hourly">每小时（07:30–23:30）</button>
-            <button type="button" data-preset="three">早中晚（07:30 / 12:30 / 21:30）</button>
+            <button type="button" data-preset="hourly">每个整点（07:00–23:00）</button>
+            <button type="button" data-preset="three">早中晚（07:00 / 12:00 / 21:00）</button>
           </div>
         </fieldset>
         <fieldset>
@@ -102,6 +110,19 @@
           <button type="submit" id="ask-btn">发送</button>
         </div>
       </form>
+    </section>
+    <section id="users" class="tab" hidden>
+      <p class="hint">每个用户有自己的令牌、订阅设置和推送渠道。微信 ClawBot 只能绑一个人（管理员），其他人用自己的企业微信群机器人。</p>
+      <form id="user-form">
+        <fieldset>
+          <legend>添加用户</legend>
+          <label>名字 <input name="name" maxlength="20" required></label>
+          <label>企业微信群机器人地址（可以以后让对方自己填） <input name="target" type="password" autocomplete="off"></label>
+          <div class="row"><button type="submit">创建并生成令牌</button></div>
+        </fieldset>
+      </form>
+      <pre id="new-token" class="out" hidden></pre>
+      <div id="user-list"></div>
     </section>
   </main>
   <div id="toast" role="status" hidden></div>

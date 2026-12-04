@@ -15,6 +15,7 @@ import os
 import sys
 
 # 必须在 init_db() 之前导入：这些模块在导入时登记自己的数据表，init_db() 才会建表
+from app import users as _users  # noqa: F401
 from app.clawbot import store as _store  # noqa: F401
 from app.config import BACKEND_DIR, settings
 from app.db import close_db, init_db
