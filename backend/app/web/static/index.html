@@ -51,6 +51,17 @@
           <div><span class="label">新闻源</span><div id="sources" class="checks"></div></div>
         </fieldset>
         <fieldset>
+          <legend>AI 要闻即时推送</legend>
+          <p class="hint">新闻一出现就打分（AI 相关、重要性、关注度、时效，满分 100）。分数够高马上推，不等整点。夜里 23:30–07:00 不推。</p>
+          <label>开关
+            <select name="alert_enabled"><option value="">默认（开）</option><option>开</option><option>关</option></select>
+          </label>
+          <label>分数线（30–95，越高越少，默认 60） <input name="alert_min_score" type="number" min="30" max="95"></label>
+          <label>每天最多推几条（1–30，默认 8） <input name="alert_daily_max" type="number" min="1" max="30"></label>
+          <div class="row"><button type="button" id="btn-alerts">看看现在各条新闻的分数</button></div>
+          <pre id="alerts-out" class="out" hidden></pre>
+        </fieldset>
+        <fieldset>
           <legend>行情</legend>
           <div><span class="label">自选品种（不选就用默认）</span><div id="symbols" class="checks"></div></div>
           <label>异动提醒阈值（%） <input name="move_alert_pct" type="number" step="0.1" min="0.5" max="20"></label>
@@ -81,6 +92,7 @@
         <button data-q="我想去____玩____天，预算____元，出发地____，帮我安排行程。">旅行建议</button>
         <button data-q="下面这段代码有什么问题？请给出最小改动：&#10;&#10;">代码修改建议</button>
         <button data-q="我遇到这样的情况：____。依据中国法律应该怎么处理？">法律咨询</button>
+        <button data-q="我要做一个____系统，预计用户规模____，团队____人，请给出架构方案对比和推荐。">架构设计</button>
       </div>
       <div id="chat" class="chat"></div>
       <form id="ask-form">

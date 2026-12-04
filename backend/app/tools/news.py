@@ -96,12 +96,14 @@ async def fetch_source(src: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
-async def fetch_all(sources: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[str]]:
+async def fetch_all(
+    sources: list[dict[str, Any]], *, ttl: int | None = None
+) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[str]]:
     """并发抓取所有源（各自缓存 1 小时，失败时用 1 天内的旧数据；失败的源 10 分钟内不重试）。
 
-    返回 (条目, 失败源, 用了旧数据的源)。
+    ttl 可以缩短缓存时间（要闻推送用 10 分钟，保证及时）。返回 (条目, 失败源, 用了旧数据的源)。
     """
-    ttl = int(news_conf().get("cache_s", 3600))
+    ttl = int(ttl if ttl is not None else news_conf().get("cache_s", 3600))
 
     async def one(src: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
         key = f"news.src:{src['id']}"

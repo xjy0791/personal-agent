@@ -338,6 +338,9 @@ class ClawBridge:
             from app.clawbot import briefing  # 延迟导入：不用独立播报时不加载
 
             loops.append(briefing.brief_loop(stop, self.uid))
+            from app.clawbot import alerts
+
+            loops.append(alerts.alert_loop(stop, self.uid))
         try:
             await asyncio.gather(*loops)
         finally:

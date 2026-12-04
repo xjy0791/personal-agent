@@ -148,6 +148,20 @@ async def brief_send() -> dict[str, Any]:
     return {"outbox_id": oid, "duplicate": dup}
 
 
+@router.get("/alerts/preview")
+async def alerts_preview() -> dict[str, Any]:
+    """现在的新闻各得多少分，哪些会被即时推送（只看不发）。"""
+    from app.clawbot import alerts
+
+    now = now_cn()
+    min_score = int(await prefs.get_pref(uid(), "alert_min_score", alerts.DEFAULT_MIN_SCORE))
+    cands = await asyncio.wait_for(alerts.candidates(uid(), now), alerts.BUILD_TIMEOUT_S)
+    rows = [{"title": c["title"], "source": c["source"], "url": c["url"], "score": c["score"],
+             "will_push": c["score"]["total"] >= min_score and c["score"]["ai"] > 0}
+            for c in cands[:15]]
+    return {"min_score": min_score, "items": rows}
+
+
 # ---------------------------------------------------------------- 提问
 class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=2000)

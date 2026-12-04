@@ -144,7 +144,23 @@ $("#btn-send").addEventListener("click", async (e) => {
 // ---------------------------------------------------------------- 订阅设置
 let settingsData = null;
 const LIST_FIELDS = ["extra_cities", "news_topics", "news_block", "brief_times"];
-const TEXT_FIELDS = ["city", "news_count", "move_alert_pct", "risk_level", "answer_style"];
+const TEXT_FIELDS = ["city", "news_count", "move_alert_pct", "risk_level", "answer_style",
+  "alert_enabled", "alert_min_score", "alert_daily_max"];
+
+$("#btn-alerts").addEventListener("click", async (e) => {
+  const btn = e.currentTarget, out = $("#alerts-out");
+  btn.disabled = true; out.hidden = false; out.textContent = "正在取新闻并打分……";
+  try {
+    const r = await api("/alerts/preview");
+    const lines = r.items.map((i) => {
+      const s = i.score;
+      return (i.will_push ? "★ 会推 " : "· ") + s.total + " 分（AI " + s.ai + " 重要 " + s.importance +
+        " 关注 " + s.attention + " 时效 " + s.freshness + "）\n  " + i.title + "（" + i.source + "）";
+    });
+    out.textContent = "分数线 " + r.min_score + "\n\n" + (lines.join("\n") || "最近 6 小时没有新闻");
+  } catch (err) { out.textContent = err.message; }
+  finally { btn.disabled = false; }
+});
 
 function checkbox(name, checked, onchange) {
   const label = document.createElement("label");
