@@ -80,7 +80,7 @@ def score_item(
             "total": ai + importance + attention + fresh}
 
 
-async def candidates(uid: str, now: datetime) -> list[dict[str, Any]]:
+async def candidates(uid: str, now: datetime, *, max_age_h: float = MAX_AGE_H) -> list[dict[str, Any]]:
     """现在所有够新的新闻，已去重、已打分，分高的在前。"""
     conf = news.news_conf()
     off = set(await prefs.get_pref(uid, "news_sources_off", []) or [])
@@ -98,7 +98,7 @@ async def candidates(uid: str, now: datetime) -> list[dict[str, Any]]:
     pool = []
     for it in items:
         age = news._age_hours(it, now)  # noqa: SLF001 - 同一个包内复用
-        if age is not None and age > MAX_AGE_H:
+        if age is not None and age > max_age_h:
             continue
         if block_p and feeds.keyword_hits(f"{it['title']} {it.get('summary', '')}", block_p):
             continue
@@ -130,6 +130,44 @@ def render(items: list[dict[str, Any]], now: datetime) -> str:
         extra = f"，另有 {len(it['also_in'])} 个源报道" if it.get("also_in") else ""
         lines.append(f"\n【{it['score']['total']} 分】{it['title']}\n{it['source']} · {when}{extra}\n{it['url']}")
     return "\n".join(lines)
+
+
+BRIEF_MAX_AGE_H = 24.0
+BRIEF_SEEN_KEY = "brief_seen"
+
+
+def pick_unseen(cands: list[dict[str, Any]], *, seen: set[str], count: int) -> list[dict[str, Any]]:
+    """播报用：分数最高的前 count 条，跳过已经播过的（所以每小时的新闻不会重复）。"""
+    return [c for c in cands if c["id"] not in seen][: max(1, count)]
+
+
+def render_brief_news(items: list[dict[str, Any]]) -> str:
+    """播报里的新闻段：按重要性从高到低，网址单独占一行，微信里可以直接点开。"""
+    if not items:
+        return "**新闻**\n这一小时没有新的重要新闻。"
+    lines = ["**新闻**（按重要性从高到低）"]
+    for no, it in enumerate(items, 1):
+        age = it.get("_age")
+        when = "刚刚" if age is None or age < 0.1 else f"{int(age * 60)} 分钟前" if age < 1 else f"{age:.0f} 小时前"
+        lines.append(f"{no}. {it['title']}\n{it['source']} · {when}\n{it['url']}")
+    return "\n".join(lines)
+
+
+async def brief_news(uid: str, *, now: datetime | None = None, count: int = 8, mark_seen: bool = False,
+                     get_candidates: Callable[..., Awaitable[list[dict[str, Any]]]] | None = None) -> str:
+    """播报用的新闻段。mark_seen=True 时把这些新闻记为已播，下一次不再出现（预览不记）。"""
+    now = now or now_cn()
+    key = BRIEF_SEEN_KEY if uid == users.admin_id() else f"{BRIEF_SEEN_KEY}:{uid}"
+    state = await store.get_state(key) or {}
+    alert_key = STATE_KEY if uid == users.admin_id() else f"{STATE_KEY}:{uid}"
+    alert_state = await store.get_state(alert_key) or {}
+    seen = set(state.get("ids", [])) | set(alert_state.get("ids", []))  # 即时推送过的也不再播
+    cands = await (get_candidates or candidates)(uid, now, max_age_h=BRIEF_MAX_AGE_H)
+    chosen = pick_unseen(cands, seen=seen, count=count)
+    if mark_seen and chosen:
+        ids = [*state.get("ids", []), *(c["id"] for c in chosen)][-KEEP_IDS:]
+        await store.set_state(key, {"ids": ids})
+    return render_brief_news(chosen)
 
 
 async def run_once(

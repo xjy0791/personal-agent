@@ -115,11 +115,16 @@ async def test_ask_requires_llm_then_answers(client, monkeypatch):
 
 
 async def test_brief_preview_and_send(client, monkeypatch):
+    from app.clawbot import alerts
+
+    async def cands(uid, now, max_age_h=0):
+        return [{"id": "w1", "title": "标题", "url": "https://x.test/1", "source": "源", "_age": 0.5,
+                 "score": {"total": 80, "ai": 20}}]
+
     async def fake(uid, name, args):
-        if name == "get_news":
-            return ToolResult(ok=True, data={"items": [{"no": 1, "title": "标题", "url": "https://x.test/1", "source": "源"}]})
         return ToolResult(ok=False, error="没数据")
 
+    monkeypatch.setattr(alerts, "candidates", cands)
     monkeypatch.setattr(commands, "call_tool", fake)
     monkeypatch.setattr(commands, "RETRY_DELAY_S", 0.0)
     p = await client.get("/api/brief/preview", headers=AUTH)

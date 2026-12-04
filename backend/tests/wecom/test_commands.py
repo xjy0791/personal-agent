@@ -117,9 +117,16 @@ async def test_run_quotes_news_quota_history(tools):
     assert "区间涨跌 +206.49 （+6.07%）" in r.text
 
 
-async def test_run_brief_combines_sections(tools):
+async def test_run_brief_combines_sections(tools, monkeypatch):
+    from app.clawbot import alerts
+
+    async def cands(uid, now, max_age_h=0):
+        return [{"id": "n5", "title": "标题5", "url": "https://x/5", "source": "量子位", "_age": 0.5,
+                 "score": {"total": 80, "ai": 20}}]
+
+    monkeypatch.setattr(alerts, "candidates", cands)
     r = await commands.run("me", "早报")
-    assert "上海天气" in r.text and "空气：AQI 85" in r.text and "行情" in r.text and "5. [标题5]" in r.text and "https://x/5" in r.text
+    assert "上海天气" in r.text and "空气：AQI 85" in r.text and "行情" in r.text and "1. 标题5" in r.text and "\nhttps://x/5" in r.text
 
 
 async def test_relay_and_confirm(tools):

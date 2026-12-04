@@ -117,19 +117,29 @@ def brief_tools(monkeypatch):
     monkeypatch.setattr(commands, "RETRY_DELAY_S", 0.0)
 
 
-async def test_build_brief_has_links_and_no_bracket_times(brief_tools):
+@pytest.fixture
+def fake_news(monkeypatch):
+    from app.clawbot import alerts
+
+    async def cands(uid, now, max_age_h=0):
+        return [{"id": "a1", "title": "标题一", "url": "https://x.test/1", "source": "中新网", "_age": 0.5,
+                 "score": {"total": 80, "ai": 20}}]
+
+    monkeypatch.setattr(alerts, "candidates", cands)
+
+
+async def test_build_brief_has_links_and_no_bracket_times(brief_tools, fake_news):
     text = await commands.build_brief("me")
     assert text.startswith("【个人播报】")
-    assert "https://x.test/1" in text and "上证指数" in text and "空气：AQI 40" in text
+    assert "\nhttps://x.test/1" in text and "上证指数" in text and "空气：AQI 40" in text
     assert "10:15" not in text and "截至" not in text  # 不带括号里的时间
-    assert "36氪" in text  # 没取到的源会注明
 
 
-async def test_build_brief_reports_failures(monkeypatch):
+async def test_build_brief_reports_failures(monkeypatch, fake_news):
     async def fake(uid, name, args):
         return ToolResult(ok=False, error="超时")
 
     monkeypatch.setattr(commands, "call_tool", fake)
     monkeypatch.setattr(commands, "RETRY_DELAY_S", 0.0)
     text = await commands.build_brief("me")
-    assert text.count("超时") == 3  # 天气、行情、新闻各说明一次原因；空气失败不单独显示
+    assert text.count("超时") == 2  # 天气、行情各说明一次原因；空气失败不单独显示；新闻走自己的来源
