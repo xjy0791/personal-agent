@@ -31,7 +31,7 @@ PREF_SPECS: dict[str, tuple[str, Any, str]] = {
     "news_sources_off": ("list", None, "不想看的新闻源（填新闻源编号，如 36kr）"),
     "wake_time": ("time", None, "起床时间"),
     "answer_style": ("enum", ("简洁", "详细"), "回答风格"),
-    "alert_enabled": ("enum", ("开", "关"), "AI 要闻即时推送开关（默认开）"),
+    "alert_enabled": ("enum", ("开", "关"), "要闻即时推送开关（AI、科技、金融、时政；默认开）"),
     "alert_min_score": ("int", (30, 95), "要闻即时推送的分数线（满分 100，默认 60，越高越少）"),
     "alert_daily_max": ("int", (1, 30), "要闻即时推送每天最多几条（默认 8）"),
 }

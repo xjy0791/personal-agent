@@ -42,3 +42,40 @@ def test_pick_keeps_room_for_finance_and_politics():
     kinds = [c["topics"][0] for c in got]
     assert len(got) == 15 and kinds.count("金融") == 3 and kinds.count("时政") == 3
     assert [c["score"]["total"] for c in got] == sorted((c["score"]["total"] for c in got), reverse=True)
+
+
+def test_alert_pick_accepts_non_ai_topics_and_render_tags():
+    cands = [
+        {"id": "f1", "title": "美联储降息", "source": "源", "url": "https://a.com/1", "_age": 0.2, "topics": ["金融"],
+         "score": {"total": 75, "ai": 24}},
+        {"id": "x1", "title": "无关", "source": "源", "url": "https://a.com/2", "_age": 0.2,
+         "score": {"total": 80, "ai": 0}},
+    ]
+    got = alerts.pick(cands, min_score=60, sent_ids=set(), room=5)
+    assert [c["id"] for c in got] == ["f1"]
+    text = alerts.render(got, None)
+    assert text.startswith("🔔 要闻") and "【金融】【75 分】美联储降息" in text
+
+
+async def test_run_once_skips_news_already_in_hourly_brief(monkeypatch):
+    from app.clawbot import store
+
+    await store.set_state("brief_seen", {"ids": ["f1"]})
+    sent = []
+
+    async def fake_send(uid, text):
+        sent.append(text)
+        return 1, False
+
+    monkeypatch.setattr(alerts.delivery, "send_to_id", fake_send)
+
+    async def cands(uid, now):
+        return [{"id": "f1", "title": "t", "source": "s", "url": "https://a.com/1", "_age": 0.1,
+                 "topics": ["金融"], "score": {"total": 90, "ai": 24}}]
+
+    from datetime import datetime
+
+    from app.utils import TZ_CN
+
+    n = await alerts.run_once(alerts.users.admin_id(), now=datetime(2026, 12, 5, 12, 0, tzinfo=TZ_CN), get_candidates=cands)
+    assert n == 0 and sent == []

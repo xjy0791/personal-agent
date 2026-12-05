@@ -151,19 +151,20 @@ async def candidates(
 def pick(
     cands: list[dict[str, Any]], *, min_score: int, sent_ids: set[str], room: int
 ) -> list[dict[str, Any]]:
-    """从候选里挑出这次要推的：分数够、没推过、不超过剩余名额，且必须与 AI 相关。"""
+    """从候选里挑出这次要推的：分数够、没推过、不超过剩余名额，且必须属于四类之一（score.ai 是话题分，>0 才算）。"""
     chosen = [c for c in cands
               if c["score"]["total"] >= min_score and c["score"]["ai"] > 0 and c["id"] not in sent_ids]
     return chosen[: max(0, min(room, PER_PUSH))]
 
 
 def render(items: list[dict[str, Any]], now: datetime) -> str:
-    lines = ["🔔 AI 要闻"]
+    lines = ["🔔 要闻"]
     for it in items:
         age = it.get("_age")
         when = "刚刚" if age is None or age < 0.1 else f"{int(age * 60)} 分钟前" if age < 1 else f"{age:.0f} 小时前"
         extra = f"，另有 {len(it['also_in'])} 个源报道" if it.get("also_in") else ""
-        lines.append(f"\n【{it['score']['total']} 分】{it['title']}\n{it['source']} · {when}{extra}\n{delivery.clean_url(it['url'])}")
+        tag = f"【{it['topics'][0]}】" if it.get("topics") else ""
+        lines.append(f"\n{tag}【{it['score']['total']} 分】{it['title']}\n{it['source']} · {when}{extra}\n{delivery.clean_url(it['url'])}")
     return "\n".join(lines)
 
 
@@ -237,8 +238,11 @@ async def run_once(
     if count >= limit:
         return 0
     min_score = int(await prefs.get_pref(uid, "alert_min_score", DEFAULT_MIN_SCORE))
-    cands = await (get_candidates or candidates)(uid, now)
-    chosen = pick(cands, min_score=min_score, sent_ids=set(state.get("ids", [])), room=limit - count)
+    finder = get_candidates or functools.partial(candidates, topics=True)  # AI / 科技 / 金融 / 时政
+    cands = await finder(uid, now)
+    brief_key = BRIEF_SEEN_KEY if uid == users.admin_id() else f"{BRIEF_SEEN_KEY}:{uid}"
+    brief_seen = set((await store.get_state(brief_key) or {}).get("ids", []))  # 整点播过的不再即时推
+    chosen = pick(cands, min_score=min_score, sent_ids=set(state.get("ids", [])) | brief_seen, room=limit - count)
     if not chosen:
         return 0
     ids = [*state.get("ids", []), *(c["id"] for c in chosen)][-KEEP_IDS:]
