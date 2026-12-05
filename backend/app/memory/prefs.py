@@ -22,6 +22,7 @@ PREF_SPECS: dict[str, tuple[str, Any, str]] = {
     "news_topics": ("list", None, "新闻关注主题，命中的新闻排在前面"),
     "news_block": ("list", None, "新闻屏蔽词，命中的新闻不再出现"),
     "news_count": ("int", (3, 20), "每次新闻条数"),
+    "brief_news_count": ("int", (5, 30), "每小时播报里的新闻条数（默认 15，只推 AI、科技、金融、时政）"),
     "finance_watchlist": ("list", None, "自选行情品种"),
     "move_alert_pct": ("float", (0.5, 20.0), "行情异动提醒阈值（%）"),
     "risk_level": ("enum", ("保守", "稳健", "积极"), "投资风险偏好"),
@@ -30,7 +31,7 @@ PREF_SPECS: dict[str, tuple[str, Any, str]] = {
     "news_sources_off": ("list", None, "不想看的新闻源（填新闻源编号，如 36kr）"),
     "wake_time": ("time", None, "起床时间"),
     "answer_style": ("enum", ("简洁", "详细"), "回答风格"),
-    "alert_enabled": ("enum", ("开", "关"), "AI 要闻即时推送开关（默认开）"),
+    "alert_enabled": ("enum", ("开", "关"), "要闻即时推送开关（AI、科技、金融、时政；默认开）"),
     "alert_min_score": ("int", (30, 95), "要闻即时推送的分数线（满分 100，默认 60，越高越少）"),
     "alert_daily_max": ("int", (1, 30), "要闻即时推送每天最多几条（默认 8）"),
 }

@@ -120,7 +120,7 @@ async def test_run_quotes_news_quota_history(tools):
 async def test_run_brief_combines_sections(tools, monkeypatch):
     from app.clawbot import alerts
 
-    async def cands(uid, now, max_age_h=0):
+    async def cands(uid, now, max_age_h=0, topics=False):
         return [{"id": "n5", "title": "标题5", "url": "https://x/5", "source": "量子位", "_age": 0.5,
                  "score": {"total": 80, "ai": 20}}]
 

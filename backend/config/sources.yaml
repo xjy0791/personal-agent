@@ -96,13 +96,23 @@ news:
                 神经网络, 多模态, Transformer, 算力, 推理芯片, AI芯片, 英伟达, NVIDIA, OpenAI, ChatGPT, Anthropic,
                 Claude, Gemini, DeepSeek, 通义, 千问, Qwen, 文心, 豆包, Kimi, 智谱, 混元, Llama, Mistral, Copilot,
                 具身智能, 人形机器人, 自动驾驶, 机器人, Sora, 扩散模型, 开源模型]
+  # 播报只推四类：AI（见 ai_keywords）、科技、金融、时政。没命中任何一类的新闻不推。
+  # 来源带 topic 字段的，整个来源算那一类（如科技站）；其余来源靠标题和摘要里的关键词判断。
+  topic_keywords:
+    科技: [科技, 芯片, 半导体, 手机, 卫星, 航天, 量子, 操作系统, 开源, 网络安全, 黑客, 数据泄露, 新能源车, 电动车,
+           chip, semiconductor, smartphone, robot, robotaxi, spacex, satellite, quantum, cybersecurity, tesla, apple, google, microsoft]
+    金融: [股市, 股票, 美股, A股, 港股, 央行, 加息, 降息, 利率, 通胀, 汇率, 人民币, 美元, 债券, 国债, 黄金, 原油, 油价, 比特币, 加密货币,
+           财报, 上市, IPO, 银行, 基金, 经济, GDP, 关税, 贸易, 美联储,
+           stock, stocks, wall street, fed, rate cut, rate hike, inflation, treasury, bond, oil prices, gold, bitcoin, crypto, earnings, economy, tariff]
+    时政: [政府, 总统, 总理, 首相, 选举, 国会, 议会, 外交, 制裁, 战争, 停火, 冲突, 峰会, 联合国, 北约, 部长, 政策, 法案, 立法, 条约, 军事, 导弹, 国防, 白宫, 特朗普, 拜登, 普京, 中美,
+           president, prime minister, election, congress, parliament, diplomat, sanction, war, ceasefire, summit, united nations, nato, minister, treaty, missile, white house, trump, putin]
   sources:
     # ---- 中文：实测 ✔ ----
     - {id: qbitai,    name: 量子位,      type: rss, url: "https://www.qbitai.com/feed",        lang: zh, weight: 1.0, ai_only: true}   # 10 条
-    - {id: 36kr,      name: 36氪,        type: rss, url: "https://36kr.com/feed",              lang: zh, weight: 0.7, general: true}                  # 30 条，综合科技，需关键词过滤
-    - {id: ithome,    name: IT之家,      type: rss, url: "https://www.ithome.com/rss/",        lang: zh, weight: 0.6, general: true}                  # 60 条，综合科技
-    - {id: oschina,   name: 开源中国,    type: rss, url: "https://www.oschina.net/news/rss",   lang: zh, weight: 0.8, general: true}                  # 50 条，偏开发者
-    - {id: leiphone,  name: 雷锋网,      type: rss, url: "https://www.leiphone.com/feed",      lang: zh, weight: 0.8, general: true}                  # 20 条
+    - {id: 36kr,      name: 36氪,        type: rss, url: "https://36kr.com/feed",              lang: zh, weight: 0.7, general: true, topic: 科技}                  # 30 条，综合科技
+    - {id: ithome,    name: IT之家,      type: rss, url: "https://www.ithome.com/rss/",        lang: zh, weight: 0.6, general: true, topic: 科技}                  # 60 条，综合科技
+    - {id: oschina,   name: 开源中国,    type: rss, url: "https://www.oschina.net/news/rss",   lang: zh, weight: 0.8, general: true, topic: 科技}                  # 50 条，偏开发者
+    - {id: leiphone,  name: 雷锋网,      type: rss, url: "https://www.leiphone.com/feed",      lang: zh, weight: 0.8, general: true, topic: 科技}                  # 20 条
     # ---- 英文：实测 ✔ ----
     - {id: techcrunch_ai, name: TechCrunch AI, type: rss, url: "https://techcrunch.com/category/artificial-intelligence/feed/", lang: en, weight: 0.9, ai_only: true}
     - {id: verge_ai,  name: The Verge AI, type: rss, url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", lang: en, weight: 0.8, ai_only: true}

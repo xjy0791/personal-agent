@@ -264,7 +264,7 @@ async def alerts_preview() -> dict[str, Any]:
 
     now = now_cn()
     min_score = int(await prefs.get_pref(uid(), "alert_min_score", alerts.DEFAULT_MIN_SCORE))
-    cands = await asyncio.wait_for(alerts.candidates(uid(), now), alerts.BUILD_TIMEOUT_S)
+    cands = await asyncio.wait_for(alerts.candidates(uid(), now, topics=True), alerts.BUILD_TIMEOUT_S)
     rows = [{"title": c["title"], "source": c["source"], "url": c["url"], "score": c["score"],
              "will_push": c["score"]["total"] >= min_score and c["score"]["ai"] > 0}
             for c in cands[:15]]
