@@ -121,7 +121,7 @@ def brief_tools(monkeypatch):
 def fake_news(monkeypatch):
     from app.clawbot import alerts
 
-    async def cands(uid, now, max_age_h=0):
+    async def cands(uid, now, max_age_h=0, topics=False):
         return [{"id": "a1", "title": "标题一", "url": "https://x.test/1", "source": "中新网", "_age": 0.5,
                  "score": {"total": 80, "ai": 20}}]
 

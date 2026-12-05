@@ -22,6 +22,7 @@ PREF_SPECS: dict[str, tuple[str, Any, str]] = {
     "news_topics": ("list", None, "新闻关注主题，命中的新闻排在前面"),
     "news_block": ("list", None, "新闻屏蔽词，命中的新闻不再出现"),
     "news_count": ("int", (3, 20), "每次新闻条数"),
+    "brief_news_count": ("int", (5, 30), "每小时播报里的新闻条数（默认 15，只推 AI、科技、金融、时政）"),
     "finance_watchlist": ("list", None, "自选行情品种"),
     "move_alert_pct": ("float", (0.5, 20.0), "行情异动提醒阈值（%）"),
     "risk_level": ("enum", ("保守", "稳健", "积极"), "投资风险偏好"),

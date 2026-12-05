@@ -292,7 +292,7 @@ async def _brief_news(uid: str, mark_seen: bool) -> str:
     from app.clawbot import alerts  # 延迟导入，避免循环依赖
     from app.memory import prefs
 
-    count = int(await prefs.get_pref(uid, "news_count", 8))
+    count = int(await prefs.get_pref(uid, "brief_news_count", 15))
     try:
         return await alerts.brief_news(uid, count=count, mark_seen=mark_seen)
     except Exception:  # noqa: BLE001 - 新闻失败不能拖垮整份播报
