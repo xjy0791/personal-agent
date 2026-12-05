@@ -7,11 +7,12 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime
 from typing import Any
 
 from app.config import settings
-from app.http import get_json
+from app.http import get_json, request
 from app.sources import section
 from app.utils import TZ_CN
 
@@ -100,6 +101,94 @@ async def em_kline(secid: str, days: int) -> list[dict[str, Any]]:
     if not points:
         raise ValueError(f"东方财富没有返回 {secid} 的 K 线")
     return points
+
+
+# ---------------------------------------------------------------- 备用源：腾讯、新浪
+SINA_HEADERS = {"User-Agent": BROWSER_UA, "Referer": "https://finance.sina.com.cn/"}
+_LINE_RE = re.compile(r'(?:v_|hq_str_)([\w]+)="([^"]*)"')
+
+
+def _cn_ts(text: str, fmt: str) -> float | None:
+    try:
+        return datetime.strptime(text, fmt).replace(tzinfo=TZ_CN).timestamp()
+    except ValueError:
+        return None
+
+
+def _us_ts(text: str) -> float | None:
+    try:
+        from zoneinfo import ZoneInfo
+
+        return datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=ZoneInfo("America/New_York")).timestamp()
+    except Exception:  # noqa: BLE001 - 没有时区库时不给时间，由上层标“未知”
+        return None
+
+
+def _tencent_row(code: str, f: list[str]) -> dict[str, Any] | None:
+    if len(f) < 33 or num(f[3]) is None:
+        return None
+    ts = _us_ts(f[30]) if code.startswith("us") else _cn_ts(f[30], "%Y%m%d%H%M%S")
+    return {"name": f[1], "price": num(f[3]), "prev_close": num(f[4]), "change": num(f[31]), "pct": num(f[32]), "ts": ts}
+
+
+def _sina_row(code: str, f: list[str]) -> dict[str, Any] | None:
+    """新浪期货/现货：0 最新价，6 时间，7 昨收，12 日期（北京时间）。"""
+    if len(f) < 13 or num(f[0]) in (None, 0.0):
+        return None
+    price, prev = num(f[0]), num(f[7])
+    change = round(price - prev, 4) if prev else None
+    return {"name": code, "price": price, "prev_close": prev, "change": change,
+            "pct": round(change / prev * 100, 2) if change is not None and prev else None,
+            "ts": _cn_ts(f"{f[12]} {f[6]}", "%Y-%m-%d %H:%M:%S")}
+
+
+async def fallback_quotes(secids: list[str]) -> dict[str, dict[str, Any]]:
+    """东方财富不可用时，从腾讯和新浪取同样的品种。返回格式和 em_quotes 相同，每行多一个 src。"""
+    conf = section("finance", "fallback", default={}) or {}
+    codes: dict[str, str] = conf.get("codes") or {}
+    want: dict[str, dict[str, str]] = {"tencent": {}, "sina": {}}  # 数据源 -> {代码: secid}
+    for secid in secids:
+        src, _, code = str(codes.get(secid, "")).partition(":")
+        if src in want and code:
+            want[src][code] = secid
+
+    async def one(src: str) -> dict[str, dict[str, Any]]:
+        if not want[src]:
+            return {}
+        c = conf[src]
+        resp = await request("GET", c["url"] + ",".join(want[src]), headers=SINA_HEADERS, quota=c["quota"],
+                             retries=0, timeout=QUOTE_TIMEOUT_S)
+        resp.raise_for_status()
+        out: dict[str, dict[str, Any]] = {}
+        for code, body in _LINE_RE.findall(resp.content.decode("gbk", errors="replace")):
+            secid = want[src].get(code)
+            if secid is None:
+                continue
+            row = _tencent_row(code, body.split("~")) if src == "tencent" else _sina_row(code, body.split(","))
+            if row:
+                out[secid] = {**row, "src": "腾讯财经" if src == "tencent" else "新浪财经"}
+        return out
+
+    parts = await asyncio.gather(one("tencent"), one("sina"), return_exceptions=True)
+    merged: dict[str, dict[str, Any]] = {}
+    for p in parts:
+        if isinstance(p, dict):
+            merged.update(p)
+    if not merged:
+        errs = [str(p)[:80] for p in parts if isinstance(p, BaseException)]
+        raise ValueError("备用行情源也没有数据" + (f"：{'；'.join(errs)}" if errs else ""))
+    return merged
+
+
+async def quotes_with_fallback(secids: list[str]) -> dict[str, dict[str, Any]]:
+    """先东方财富，失败就用腾讯和新浪；两边都失败时抛出东方财富的错误。"""
+    try:
+        return await em_quotes(secids)
+    except Exception as first:
+        try:
+            return await fallback_quotes(secids)
+        except Exception as second:
+            raise RuntimeError(f"{first}；备用源：{second}"[:200]) from first
 
 
 # ---------------------------------------------------------------- 加密货币

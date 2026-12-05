@@ -108,7 +108,7 @@ async def _recall_rows(prefix: str, ids: list[str]) -> dict[str, dict[str, Any]]
 async def _em_quotes(secids: list[str], now: datetime) -> tuple[dict[str, Any], str]:
     key = "em.quotes:" + ",".join(sorted(secids))
     try:
-        data, mark = await fetch_cached(key, lambda: mk.em_quotes(secids), ttl=quotes_ttl(now))
+        data, mark = await fetch_cached(key, lambda: mk.quotes_with_fallback(secids), ttl=quotes_ttl(now))
     except Exception:
         old = await _recall_rows("em", secids)
         if old:
@@ -215,7 +215,11 @@ async def get_quotes(uid: str, args: QuotesArgs) -> ToolResult:
             return
         try:
             data, mark = await _em_quotes([s["secid"] for s in em_syms], now)
-            sources.add("东方财富" + ("（缓存）" if mark == "stale" else ""))
+            via = sorted({r["src"] for r in data.values() if r.get("src")})
+            label = "、".join(via) if via else "东方财富"
+            sources.add(label + ("（缓存）" if mark == "stale" else ""))
+            if via and mark != "stale":
+                notes.append("东方财富暂时连不上，已改用" + label)
             if mark == "stale":
                 notes.append("东方财富暂时不可用，A股、黄金、原油为最近一次成功获取的缓存数据")
             for s in em_syms:

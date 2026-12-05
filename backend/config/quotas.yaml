@@ -104,3 +104,13 @@ wxpusher:                    # WxPusher 极简推送
   free: "永久免费，未公布具体次数上限"
   per_minute: 2
   per_day: 30
+
+tencent:                     # 腾讯财经行情接口（东方财富的备用源，无官方额度说明）
+  free: "网页接口，无官方额度，自设低频"
+  per_minute: 20
+  per_day: 500
+
+sina:                        # 新浪财经行情接口（东方财富的备用源，无官方额度说明）
+  free: "网页接口，无官方额度，自设低频"
+  per_minute: 20
+  per_day: 500

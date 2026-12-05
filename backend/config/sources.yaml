@@ -33,6 +33,21 @@ finance:
     kline: https://push2his.eastmoney.com/api/qt/stock/kline/get # ?secid=1.000001&fields1=f1,f2,f3&fields2=f51,f53&klt=101&fqt=1&end=20500101&lmt=30
     fields: {f2: 最新价, f3: 涨跌幅%, f18: 昨收, f14: 名称, f124: 更新时间(Unix秒)}
     cache_s: {quotes_trading: 120, quotes_closed: 1800, kline: 3600}
+  # 备用源：2026-12-05 实测，东方财富在部分网络会直接断开连接（Server disconnected），此时改用腾讯和新浪。
+  # codes 的键是品种的 secid，值是“数据源:代码”。腾讯用 ~ 分隔、新浪用逗号分隔，都是 GBK 编码，需带 Referer。
+  fallback:
+    tencent: {quota: tencent, url: "https://qt.gtimg.cn/q="}
+    sina: {quota: sina, url: "https://hq.sinajs.cn/list="}
+    codes:
+      "1.000001": "tencent:sh000001"
+      "0.399001": "tencent:sz399001"
+      "0.399006": "tencent:sz399006"
+      "1.000300": "tencent:sh000300"
+      "100.NDX": "tencent:usIXIC"   # 纳斯达克综合指数，和东方财富的 100.NDX 数值一致（usNDX 是纳指100，不同）
+      "118.AU9999": "sina:gds_AU9999"
+      "101.GC00Y": "sina:hf_GC"
+      "102.CL00Y": "sina:hf_CL"
+      "112.B00Y": "sina:hf_OIL"
   symbols:                      # 实测返回的名称写在 name_check
     - {id: sh000001, name: 上证指数, aliases: [上证, 沪指, 大盘], secid: "1.000001", unit: 点, market: CN_A, name_check: 上证指数}
     - {id: sz399001, name: 深证成指, aliases: [深成指, 深指], secid: "0.399001", unit: 点, market: CN_A, name_check: 深证成指}
