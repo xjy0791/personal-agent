@@ -116,7 +116,8 @@ async def test_default_watchlist(web):
     assert q["比特币"]["pct_basis"] == "24 小时涨跌"
     assert "failed" not in r.data
     assert web.count(EM_Q) == 1 and web.count(CG) == 1  # 9 个品种只用 2 次请求
-    assert set(query(web.calls[0])["secids"].split(",")) == {
+    em_call = next(c for c in web.calls if "secids" in query(c))  # 两类数据源同时取，顺序不固定
+    assert set(query(em_call)["secids"].split(",")) == {
         "1.000001", "0.399001", "0.399006", "100.NDX", "118.AU9999", "101.GC00Y", "102.CL00Y", "112.B00Y"}
     assert "东方财富" in r.source and "CoinGecko" in r.source
 

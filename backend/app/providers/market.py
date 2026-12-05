@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import Any
 
@@ -14,6 +15,7 @@ from app.http import get_json
 from app.sources import section
 from app.utils import TZ_CN
 
+QUOTE_TIMEOUT_S = 6.0  # 行情单次请求的超时；备用源失败要快，才赶得上工具的总时限
 BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 PersonalAgent/0.1"
 EM_HEADERS = {"User-Agent": BROWSER_UA, "Referer": "https://quote.eastmoney.com/"}
 
@@ -51,6 +53,7 @@ async def em_quotes(secids: list[str]) -> dict[str, dict[str, Any]]:
         headers=EM_HEADERS,
         quota=c["quota"],
         retries=1,
+        timeout=QUOTE_TIMEOUT_S,
     )
     diff = ((data or {}).get("data") or {}).get("diff") or []
     if isinstance(diff, dict):
@@ -117,7 +120,8 @@ async def coingecko_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str,
                 "include_last_updated_at": "true"},
         headers=_cg_headers(),
         quota=c["quota"],
-        retries=1,
+        retries=0,  # 失败就换 OKX，不原地重试
+        timeout=QUOTE_TIMEOUT_S,
     )
     out = {}
     for s in symbols:
@@ -134,10 +138,15 @@ async def coingecko_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str,
 async def okx_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     c = crypto_conf("okx")
     out = {}
-    for s in symbols:
-        if not s.get("okx"):
+    todo = [s for s in symbols if s.get("okx")]
+    results = await asyncio.gather(
+        *(get_json(c["ticker"], params={"instId": s["okx"]}, quota=c["quota"], retries=0,
+                   timeout=QUOTE_TIMEOUT_S) for s in todo),
+        return_exceptions=True,
+    )
+    for s, data in zip(todo, results, strict=True):
+        if isinstance(data, BaseException):
             continue
-        data = await get_json(c["ticker"], params={"instId": s["okx"]}, quota=c["quota"], retries=1)
         row = ((data or {}).get("data") or [{}])[0]
         last, open24 = num(row.get("last")), num(row.get("open24h"))
         if last is None:
@@ -152,11 +161,15 @@ async def okx_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, Any]]
 async def binance_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     c = crypto_conf("binance")
     out = {}
-    for s in symbols:
-        if not s.get("okx"):
+    todo = [s for s in symbols if s.get("okx")]
+    results = await asyncio.gather(
+        *(get_json(c["ticker"], params={"symbol": s["okx"].replace("-", "")}, quota=c["quota"], retries=0,
+                   timeout=QUOTE_TIMEOUT_S) for s in todo),
+        return_exceptions=True,
+    )
+    for s, data in zip(todo, results, strict=True):
+        if isinstance(data, BaseException):
             continue
-        pair = s["okx"].replace("-", "")
-        data = await get_json(c["ticker"], params={"symbol": pair}, quota=c["quota"], retries=1)
         last = num((data or {}).get("lastPrice"))
         if last is None:
             continue

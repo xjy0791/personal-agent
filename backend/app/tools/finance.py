@@ -187,6 +187,7 @@ class QuotesArgs(BaseModel):
     "原油（WTI、布伦特）、加密货币（比特币、以太坊）。不填 names 时查用户的自选列表。"
     "数值直接来自数据源，回答时照抄并注明 as_of 时间和交易状态。",
     QuotesArgs,
+    timeout_s=45,  # 最坏情况：东方财富 2 次 × 6 秒；加密货币三家各 6 秒，两类同时取
 )
 async def get_quotes(uid: str, args: QuotesArgs) -> ToolResult:
     now = now_cn()
@@ -207,7 +208,11 @@ async def get_quotes(uid: str, args: QuotesArgs) -> ToolResult:
     sources: set[str] = set()
 
     em_syms = [s for s in resolved if s.get("secid")]
-    if em_syms:
+    cr_syms = [s for s in resolved if s.get("crypto")]
+
+    async def run_em() -> None:
+        if not em_syms:
+            return
         try:
             data, mark = await _em_quotes([s["secid"] for s in em_syms], now)
             sources.add("东方财富" + ("（缓存）" if mark == "stale" else ""))
@@ -229,12 +234,13 @@ async def get_quotes(uid: str, args: QuotesArgs) -> ToolResult:
                     "status": market_status(s["market"], as_of, now), "as_of": _iso_min(as_of),
                 }
         except QuotaExceeded as e:
-            failed += [{"name": s["name"], "reason": str(e)} for s in em_syms]
+            failed.extend({"name": s["name"], "reason": str(e)} for s in em_syms)
         except Exception as e:  # noqa: BLE001
-            failed += [{"name": s["name"], "reason": f"东方财富暂时不可用：{e}"[:160]} for s in em_syms]
+            failed.extend({"name": s["name"], "reason": f"东方财富暂时不可用：{e}"[:160]} for s in em_syms)
 
-    cr_syms = [s for s in resolved if s.get("crypto")]
-    if cr_syms:
+    async def run_crypto() -> None:
+        if not cr_syms:
+            return
         try:
             data, mark, provider = await _crypto_quotes(cr_syms)
             sources.add(provider + ("（缓存）" if mark == "stale" else ""))
@@ -252,7 +258,10 @@ async def get_quotes(uid: str, args: QuotesArgs) -> ToolResult:
                     row["price_cny"] = _round(r["price_cny"], 0)
                 rows[s["id"]] = row
         except Exception as e:  # noqa: BLE001
-            failed += [{"name": s["name"], "reason": f"加密货币数据源暂时不可用：{e}"[:200]} for s in cr_syms]
+            failed.extend({"name": s["name"], "reason": f"加密货币数据源暂时不可用：{e}"[:200]} for s in cr_syms)
+
+    # 两类数据源同时取，总用时取决于慢的那个，而不是两个相加
+    await asyncio.gather(run_em(), run_crypto())
 
     if args.with_trend and rows:
         async def trend(s: dict[str, Any]) -> None:
