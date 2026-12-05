@@ -264,3 +264,25 @@ async def test_fallback_to_tencent_and_sina(web, monkeypatch):
     assert q["COMEX黄金"]["price"] == 3820.236 and q["COMEX黄金"]["change"] == 49.34
     assert "腾讯财经" in r.source and "新浪财经" in r.source
     assert "改用" in r.data["note"]
+
+
+GATE = "https://api.gateio.ws/api/v4/spot/tickers"
+HTX = "https://api.huobi.pro/market/detail/merged"
+
+
+async def test_crypto_falls_back_to_gate_then_htx(web):
+    web.add(CG, fail=True)
+    web.add(OKX, fail=True)
+    web.add(BINANCE, fail=True)
+    web.add(GATE, json=[{"currency_pair": "BTC_USDT", "last": "44624.5", "change_percentage": "-13.95"}])
+    r = await quotes(names=["比特币"])
+    assert r.ok, r.error
+    assert by_name(r)["比特币"]["price"] == 44624.5 and by_name(r)["比特币"]["pct"] == -13.95
+    assert "Gate.io" in r.source
+
+    web.add(GATE, fail=True)
+    web.add(HTX, json={"status": "ok", "ts": 1796450935877, "tick": {"open": 50000.0, "close": 45000.0}})
+    await db.get_db().execute("DELETE FROM kv_cache")
+    r = await quotes(names=["比特币"])
+    assert r.ok, r.error
+    assert by_name(r)["比特币"]["pct"] == -10.0 and "HTX" in r.source
