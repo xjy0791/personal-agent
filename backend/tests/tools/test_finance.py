@@ -238,3 +238,29 @@ async def test_crypto_history(web):
 async def test_history_unknown(web):
     r = await call_tool("me", "get_history", {"name": "茅台"})
     assert not r.ok
+
+
+# ---------------------------------------------------------------- 东方财富连不上时改用腾讯、新浪
+TX = "https://qt.gtimg.cn/q="
+SINA = "https://hq.sinajs.cn/list="
+
+
+def _tx_line(code: str, name: str, price: str, prev: str, ts: str, change: str, pct: str) -> str:
+    f = [""] * 40
+    f[1], f[3], f[4], f[30], f[31], f[32] = name, price, prev, ts, change, pct
+    return f'v_{code}="' + "~".join(f) + '";\n'
+
+
+async def test_fallback_to_tencent_and_sina(web, monkeypatch):
+    web.add(EM_Q, fail=True)
+    tx = _tx_line("sh000001", "上证指数", "3618.69", "3664.02", "20261204161427", "-45.33", "-1.24")
+    sina = 'var hq_str_hf_GC="3820.236,,3820.0,3821.1,3821.8,3653.6,05:59:58,3770.9,3759.1,0,8,1,2026-12-05,x,0";\n'
+    web.add(TX + "sh000001", content=tx.encode("gbk"))
+    web.add(SINA + "hf_GC", content=sina.encode("gbk"))
+    r = await quotes(names=["上证指数", "COMEX黄金"])
+    q = by_name(r)
+    assert r.ok, r.error
+    assert (q["上证指数"]["price"], q["上证指数"]["change"], q["上证指数"]["pct"]) == (3618.69, -45.33, -1.24)
+    assert q["COMEX黄金"]["price"] == 3820.236 and q["COMEX黄金"]["change"] == 49.34
+    assert "腾讯财经" in r.source and "新浪财经" in r.source
+    assert "改用" in r.data["note"]
