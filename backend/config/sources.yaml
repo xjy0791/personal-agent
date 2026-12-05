@@ -72,6 +72,12 @@ finance:
       ticker: https://www.okx.com/api/v5/market/ticker      # ?instId=BTC-USDT（24h 涨跌用 last/open24h 计算）
       candles: https://www.okx.com/api/v5/market/history-candles   # 日线备用（未实测）
       cache_s: 120
+    gate:                       # 2026-12-05 实测 ✔（Binance 返回 451 地区限制，OKX/CoinGecko 在部分国内网络连不上）
+      quota: gate
+      ticker: https://api.gateio.ws/api/v4/spot/tickers      # ?currency_pair=BTC_USDT
+    htx:                        # 2026-12-05 实测 ✔
+      quota: htx
+      ticker: https://api.huobi.pro/market/detail/merged     # ?symbol=btcusdt
     binance:                    # 实测 ✔（国内网络不保证长期可用，放最后）
       quota: binance
       ticker: https://api.binance.com/api/v3/ticker/24hr     # ?symbol=BTCUSDT

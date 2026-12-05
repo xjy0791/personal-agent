@@ -269,7 +269,52 @@ async def binance_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, A
     return out
 
 
-CRYPTO_QUOTE_PROVIDERS = [("CoinGecko", coingecko_quotes), ("OKX", okx_quotes), ("Binance", binance_quotes)]
+async def gate_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Gate.io：国内网络通常能连。pair 如 BTC_USDT；change_percentage 是 24 小时涨跌百分比。"""
+    c = crypto_conf("gate")
+    todo = [s for s in symbols if s.get("okx")]
+    results = await asyncio.gather(
+        *(get_json(c["ticker"], params={"currency_pair": s["okx"].replace("-", "_")}, quota=c["quota"], retries=0,
+                   timeout=QUOTE_TIMEOUT_S) for s in todo),
+        return_exceptions=True,
+    )
+    out = {}
+    for s, data in zip(todo, results, strict=True):
+        row = data[0] if isinstance(data, list) and data else None
+        last = num((row or {}).get("last"))
+        if last is None:
+            continue
+        out[s["id"]] = {"price": last, "price_cny": None, "pct": num(row.get("change_percentage")),
+                        "ts": datetime.now(TZ_CN).timestamp()}
+    if not out:
+        raise ValueError("Gate.io 没有返回数据")
+    return out
+
+
+async def htx_quotes(symbols: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """火币 HTX：tick 里有 24 小时前的开盘价 open 和最新价 close，涨跌幅按它们计算。"""
+    c = crypto_conf("htx")
+    todo = [s for s in symbols if s.get("okx")]
+    results = await asyncio.gather(
+        *(get_json(c["ticker"], params={"symbol": s["okx"].replace("-", "").lower()}, quota=c["quota"], retries=0,
+                   timeout=QUOTE_TIMEOUT_S) for s in todo),
+        return_exceptions=True,
+    )
+    out = {}
+    for s, data in zip(todo, results, strict=True):
+        tick = (data or {}).get("tick") if isinstance(data, dict) else None
+        last, open24 = num((tick or {}).get("close")), num((tick or {}).get("open"))
+        if last is None:
+            continue
+        out[s["id"]] = {"price": last, "price_cny": None, "pct": (last / open24 - 1) * 100 if open24 else None,
+                        "ts": (data or {}).get("ts")}
+    if not out:
+        raise ValueError("HTX 没有返回数据")
+    return out
+
+
+CRYPTO_QUOTE_PROVIDERS = [("CoinGecko", coingecko_quotes), ("OKX", okx_quotes), ("Gate.io", gate_quotes),
+                          ("HTX", htx_quotes), ("Binance", binance_quotes)]
 
 
 async def coingecko_history(symbol: dict[str, Any], days: int) -> list[dict[str, Any]]:

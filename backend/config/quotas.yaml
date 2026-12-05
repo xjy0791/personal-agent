@@ -114,3 +114,13 @@ sina:                        # 新浪财经行情接口（东方财富的备用�
   free: "网页接口，无官方额度，自设低频"
   per_minute: 20
   per_day: 500
+
+gate:                        # Gate.io 公开行情（加密货币备用源）
+  free: "公开接口，按 IP 限频"
+  per_minute: 10
+  per_day: 300
+
+htx:                         # 火币 HTX 公开行情（加密货币备用源）
+  free: "公开接口，按 IP 限频"
+  per_minute: 10
+  per_day: 300
