@@ -128,7 +128,7 @@ def render(items: list[dict[str, Any]], now: datetime) -> str:
         age = it.get("_age")
         when = "刚刚" if age is None or age < 0.1 else f"{int(age * 60)} 分钟前" if age < 1 else f"{age:.0f} 小时前"
         extra = f"，另有 {len(it['also_in'])} 个源报道" if it.get("also_in") else ""
-        lines.append(f"\n【{it['score']['total']} 分】{it['title']}\n{it['source']} · {when}{extra}\n{it['url']}")
+        lines.append(f"\n【{it['score']['total']} 分】{it['title']}\n{it['source']} · {when}{extra}\n{delivery.clean_url(it['url'])}")
     return "\n".join(lines)
 
 
@@ -149,7 +149,7 @@ def render_brief_news(items: list[dict[str, Any]]) -> str:
     for no, it in enumerate(items, 1):
         age = it.get("_age")
         when = "刚刚" if age is None or age < 0.1 else f"{int(age * 60)} 分钟前" if age < 1 else f"{age:.0f} 小时前"
-        lines.append(f"{no}. {it['title']}\n{it['source']} · {when}\n{it['url']}")
+        lines.append(f"{no}. {it['title']}\n{it['source']} · {when}\n{delivery.clean_url(it['url'])}")
     return "\n".join(lines)
 
 
