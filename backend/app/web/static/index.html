@@ -44,7 +44,7 @@
           <legend>推送到哪里</legend>
           <p class="hint">在企业微信里建一个群（可以只有你自己），群设置 → 添加群机器人 → 复制 Webhook 地址，粘贴到这里。每个人的推送内容按自己的设置生成。</p>
           <label>企业微信群机器人地址 <input name="channel_target" type="password" autocomplete="off" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…"></label>
-          <div class="row"><button type="button" id="btn-channel">保存并发一条测试消息</button><span id="channel-state" class="hint"></span></div>
+          <div class="row"><button type="button" id="btn-channel">保存并发一条测试消息</button><button type="button" id="btn-channel-wechat" hidden>改回微信 ClawBot（管理员）</button><span id="channel-state" class="hint"></span></div>
         </fieldset>
         <fieldset>
           <legend>天气</legend>

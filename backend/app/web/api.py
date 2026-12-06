@@ -80,16 +80,19 @@ def _me_public() -> dict[str, Any]:
 
 
 class ChannelBody(BaseModel):
-    channel: Literal["wecom_webhook", "none"]
+    channel: Literal["wecom_webhook", "clawbot", "none"]
     target: str = ""
 
 
 @router.put("/me/channel")
 async def put_my_channel(body: ChannelBody) -> dict[str, Any]:
-    if me()["is_admin"]:
-        raise HTTPException(400, "管理员用微信 ClawBot，不用在这里设置")
     try:
-        u = await users.update_user(uid(), channel=body.channel, target=body.target)
+        if me()["is_admin"]:
+            if body.channel == "none":
+                raise users.UserError("管理员请选微信 ClawBot 或企业微信群机器人")
+            u = await users.set_admin_channel(body.channel, body.target)
+        else:
+            u = await users.update_user(uid(), channel=body.channel, target=body.target)
     except users.UserError as e:
         raise HTTPException(400, str(e)) from e
     _current.set(u)

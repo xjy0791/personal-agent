@@ -59,19 +59,37 @@ def _row(r: Any) -> dict[str, Any]:
             "enabled": bool(r["enabled"]), "created_at": r["created_at"], "is_admin": r["user_id"] == admin_id()}
 
 
-def admin_user() -> dict[str, Any]:
-    return {"user_id": admin_id(), "name": "管理员", "channel": "clawbot", "target": "", "enabled": True,
+async def admin_user() -> dict[str, Any]:
+    """管理员。默认走微信 ClawBot；在网页里改过渠道，就按 users 表里管理员那一行（企业微信群机器人）。"""
+    channel, target = "clawbot", ""
+    rows = await get_db().fetchall("SELECT channel, target FROM users WHERE user_id = ?", (admin_id(),))
+    if rows and rows[0]["channel"] in ("clawbot", "wecom_webhook"):
+        channel, target = rows[0]["channel"], rows[0]["target"]
+    return {"user_id": admin_id(), "name": "管理员", "channel": channel, "target": target, "enabled": True,
             "created_at": "", "is_admin": True}
+
+
+async def set_admin_channel(channel: str, target: str = "") -> dict[str, Any]:
+    """管理员改推送渠道：clawbot（微信）或 wecom_webhook（企业微信群机器人）。"""
+    if channel not in ("clawbot", "wecom_webhook"):
+        raise UserError("管理员的渠道只能是微信 ClawBot 或企业微信群机器人")
+    target = check_target(channel, target)
+    await get_db().execute("DELETE FROM users WHERE user_id = ?", (admin_id(),))
+    await get_db().execute(
+        "INSERT INTO users(user_id, name, token_hash, channel, target, enabled, created_at) VALUES (?,?,?,?,?,1,?)",
+        (admin_id(), "管理员", "!no-login", channel, target, utc_now_iso()),  # token_hash 不是合法哈希，不能用来登录
+    )
+    return await admin_user()
 
 
 async def list_users() -> list[dict[str, Any]]:
     rows = await get_db().fetchall("SELECT * FROM users ORDER BY created_at, user_id")
-    return [admin_user(), *(_row(r) for r in rows if r["user_id"] != admin_id())]
+    return [await admin_user(), *(_row(r) for r in rows if r["user_id"] != admin_id())]
 
 
 async def get_user(user_id: str) -> dict[str, Any] | None:
     if user_id == admin_id():
-        return admin_user()
+        return await admin_user()
     rows = await get_db().fetchall("SELECT * FROM users WHERE user_id = ?", (user_id,))
     return _row(rows[0]) if rows else None
 
@@ -88,9 +106,9 @@ async def resolve_token(token: str) -> dict[str, Any] | None:
         return None
     admin_token = settings.API_TOKEN.strip()
     if len(admin_token) >= 16 and hmac.compare_digest(token.encode(), admin_token.encode()):
-        return admin_user()
+        return await admin_user()
     digest = hash_token(token)
-    for r in await get_db().fetchall("SELECT * FROM users WHERE enabled = 1"):
+    for r in await get_db().fetchall("SELECT * FROM users WHERE enabled = 1 AND user_id != ?", (admin_id(),)):
         if hmac.compare_digest(digest.encode(), r["token_hash"].encode()):
             return _row(r)
     return None

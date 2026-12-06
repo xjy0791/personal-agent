@@ -94,3 +94,33 @@ def test_split_chunks_respects_byte_limit():
     assert len(parts) > 1 and all(len(p.encode()) <= 1000 for p in parts)
     assert "".join(parts).replace("\n", "") == text.replace("\n", "")
     assert all(len(p.encode()) <= 1000 for p in delivery.split_chunks("长" * 2000, 1000))
+
+
+async def test_admin_can_switch_to_wecom_webhook_and_back(client, monkeypatch):
+    assert (await users.get_user(users.admin_id()))["channel"] == "clawbot"
+    bad = await client.put("/api/me/channel", headers=auth(ADMIN),
+                           json={"channel": "wecom_webhook", "target": "https://evil.example/"})
+    assert bad.status_code == 400
+    assert (await client.put("/api/me/channel", headers=auth(ADMIN), json={"channel": "none"})).status_code == 400
+
+    ok = await client.put("/api/me/channel", headers=auth(ADMIN), json={"channel": "wecom_webhook", "target": HOOK})
+    assert ok.status_code == 200 and ok.json()["channel"] == "wecom_webhook"
+    assert "abcdef" not in ok.text  # 机器人 key 不回显
+    admin = await users.get_user(users.admin_id())
+    assert admin["channel"] == "wecom_webhook" and admin["is_admin"]
+    assert [u["user_id"] for u in await users.list_users()].count(users.admin_id()) == 1
+
+    sent = []
+
+    async def fake_post(url, text):
+        sent.append((url, text))
+
+    monkeypatch.setattr(delivery, "_post_webhook", fake_post)
+    await delivery.send_to_id(users.admin_id(), "播报")
+    assert sent == [(HOOK, "播报")]
+
+    # 管理员行不能当作别人的登录令牌
+    assert (await client.get("/api/settings", headers=auth("!no-login"))).status_code in (401, 403)
+
+    back = await client.put("/api/me/channel", headers=auth(ADMIN), json={"channel": "clawbot"})
+    assert back.status_code == 200 and (await users.get_user(users.admin_id()))["channel"] == "clawbot"

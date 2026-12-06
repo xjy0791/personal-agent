@@ -187,7 +187,8 @@ function checkbox(name, checked, onchange) {
 async function loadSettings() {
   try { settingsData = await api("/settings"); } catch (e) { toast(e.message); return; }
   const p = settingsData.prefs, f = $("#settings-form");
-  $("#channel-box").hidden = !!(ME && ME.is_admin);
+  $("#channel-box").hidden = false;
+  $("#btn-channel-wechat").hidden = !(ME && ME.is_admin);
   f.elements.channel_target.value = "";
   for (const k of TEXT_FIELDS) f.elements[k].value = p[k] ?? "";
   for (const k of LIST_FIELDS) f.elements[k].value = (p[k] || []).join(", ");
@@ -281,7 +282,15 @@ $("#ask-form").addEventListener("submit", async (e) => {
   } finally { btn.disabled = false; }
 });
 
-// ---------------------------------------------------------------- 推送渠道（普通用户）
+$("#btn-channel-wechat").addEventListener("click", async () => {
+  const state = $("#channel-state");
+  try {
+    await api("/me/channel", { method: "PUT", body: { channel: "clawbot", target: "" } });
+    state.textContent = "已改回微信 ClawBot";
+  } catch (err) { state.textContent = err.message; }
+});
+
+// ---------------------------------------------------------------- 推送渠道
 $("#btn-channel").addEventListener("click", async (e) => {
   const btn = e.currentTarget, state = $("#channel-state");
   const target = $("#settings-form").elements.channel_target.value.trim();
